@@ -18,6 +18,9 @@
   <a href="https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/macOS_%D0%B8_Linux-24292f?style=for-the-badge&logoColor=white&logo=apple" alt="macOS и Linux" height="42"></a>
 </p>
 
+<p>Windows показывает окно «Система Windows защитила ваш компьютер»? Нажмите <b>Подробнее</b>, затем <b>Выполнить в любом случае</b>.<br>
+Программа бесплатная и без подписи, поэтому Windows её пока не знает. <a href="#скачать">Подробности</a></p>
+
 <p>
   <a href="README.md"><img src="https://img.shields.io/badge/English-555555?style=flat-square" alt="English"></a>
   <a href="README.ru.md"><img src="https://img.shields.io/badge/%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-0a7352?style=flat-square" alt="Русский"></a>
@@ -70,6 +73,8 @@
 - **macOS и Linux:** [код в ZIP-архиве](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). Нужен [Python](https://www.python.org/downloads/) 3.10 или новее. Распакуйте архив и выполните в этой папке `python3 gmail_cleaner.py`. Если вы ставили Python для Mac с сайта python.org, сначала откройте его папку в «Программах» и дважды щёлкните `Install Certificates.command`: без этого Python не может связаться с Google.
 
 Windows может сказать, что не знает эту программу, потому что у неё нет платной подписи. Нажмите **Подробнее**, затем **Выполнить в любом случае**. Файл собирает сам GitHub из кода в этом репозитории. Если хотите запускать сам код, скачайте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), распакуйте его и дважды щёлкните `start.bat`.
+
+На некоторых компьютерах с Windows 11 защита Smart App Control блокирует программу без кнопки **Выполнить в любом случае**, и `start.bat` тоже. Тогда установите [Python](https://www.python.org/downloads/), распакуйте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), откройте в этой папке терминал и выполните `python gmail_cleaner.py`.
 
 Чтобы закончить, закройте окно программы.
 

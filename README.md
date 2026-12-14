@@ -18,6 +18,9 @@
   <a href="https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/macOS_and_Linux-24292f?style=for-the-badge&logoColor=white&logo=apple" alt="macOS and Linux" height="42"></a>
 </p>
 
+<p>Does Windows say “Windows protected your PC”? Click <b>More info</b>, then <b>Run anyway</b>.<br>
+The app is free and isn't signed, so Windows doesn't know it yet. <a href="#download">More about this</a></p>
+
 <p>
   <a href="README.md"><img src="https://img.shields.io/badge/English-0a7352?style=flat-square" alt="English"></a>
   <a href="README.ru.md"><img src="https://img.shields.io/badge/%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-555555?style=flat-square" alt="Русский"></a>
@@ -70,6 +73,8 @@ No server in the middle: the app talks to Google directly.
 - **macOS and Linux:** [the code as a ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). You need [Python](https://www.python.org/downloads/) 3.10 or newer. Unpack it and run `python3 gmail_cleaner.py` in that folder. If you got Python for Mac from python.org, first open its folder in Applications and double-click `Install Certificates.command`: without it Python can't connect to Google.
 
 Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, download [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), unpack it and double-click `start.bat`.
+
+On some Windows 11 computers, Smart App Control blocks the app without a **Run anyway** button, and it blocks `start.bat` too. Then install [Python](https://www.python.org/downloads/), unpack [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), open a terminal in that folder and run `python gmail_cleaner.py`.
 
 To quit, close the program window.
 
