@@ -188,7 +188,7 @@ async function setLang(to){
   lang=to;drawText();drawMailInfo();
   try{await api("/api/lang",{lang})}catch(e){toast(e.message)}
   await refresh()}
-let services=[],messages=[],current=null,account="",busy=false,reading=null,mailBody=null,mailNote="",tab="",period="",googleReady=false,loading=false,asked=0,hits={},toastTimer,findTimer;
+let services=[],messages=[],current=null,account="",busy=false,reading=null,mailBody=null,mailNote="",tab="",period="",googleReady=false,loading=false,asked=0,hits=new Map(),toastTimer,findTimer;
 const picked=new Set(),chosen=new Set();
 
 async function api(path,body){
@@ -239,11 +239,11 @@ function drawLimit(n){
 
 // Search on the left: by sender and by subject. The app searches subjects, hits = matches per sender.
 const query=()=>$("find").value.trim().toLowerCase(),named=(s,q)=>(s.name+" "+s.key).toLowerCase().includes(q);
-const byMail=s=>{const q=query();return !!q&&!!hits[s.key]&&!named(s,q)};
+const byMail=s=>{const q=query();return !!q&&hits.has(s.key)&&!named(s,q)};
 async function searchMessages(){
   const q=query(),from=view();let found={};
   if(q)try{found=await api("/api/search?"+from+"&q="+encodeURIComponent(q))}catch(e){toast(e.message)}
-  if(q==query()&&from==view()){hits=found;drawServices()}}
+  if(q==query()&&from==view()){hits=new Map(Object.entries(found));drawServices()}}
 
 // The badge color depends only on the address, so a sender always keeps the same one.
 function avatar(s){let h=0;for(const c of s.key)h=(h*31+c.codePointAt(0))%360;
@@ -260,7 +260,7 @@ function fill(id,rows,make){
 
 function drawServices(){
   const q=query(),by=$("sort").value;
-  const rows=services.filter(s=>(!$("onlyBulk").checked||s.bulk)&&(named(s,q)||hits[s.key])).sort((a,b)=>b[by]-a[by]);
+  const rows=services.filter(s=>(!$("onlyBulk").checked||s.bulk)&&(named(s,q)||hits.has(s.key))).sort((a,b)=>b[by]-a[by]);
   // The bar compares senders by the chosen sort order.
   const weigh=by=="last"?"count":by,most=Math.max(1,...rows.map(s=>s[weigh]));
   fill("services",rows,s=>{
@@ -268,7 +268,7 @@ function drawServices(){
     const box=el("input",{type:"checkbox",checked:picked.has(s.key),ariaLabel:L.pick(s.name)});
     box.onchange=()=>{box.checked?picked.add(s.key):picked.delete(s.key);drawPicked()};
     const open=el("button",{className:"svc"},el("span",{className:"cut new"},s.name,...(s.unsubscribed?[el("span",{className:"tag ok"},L.unsubSent)]:s.bulk?[el("span",{className:"tag"},L.bulk)]:[])),
-      el("span",{className:"cut small dim"},q&&hits[s.key]?el("b",{className:"hit"},L.found(hits[s.key])):"",(q&&hits[s.key]?" · ":"")+label(s.key)+" · "+date(s.last)),share);
+      el("span",{className:"cut small dim"},q&&hits.has(s.key)?el("b",{className:"hit"},L.found(hits.get(s.key))):"",(q&&hits.has(s.key)?" · ":"")+label(s.key)+" · "+date(s.last)),share);
     open.onclick=()=>openService(s.key,true,byMail(s)?$("find").value.trim():"");
     return el("div",{className:"row"+(s.key==current?" on":""),key:s.key},box,avatar(s),open,
       el("div",{className:"right num"},el("span",{className:"big"},num(s.count)),
@@ -350,6 +350,7 @@ function showMail(pictures){
     mailBody.text.split(/(https?:\/\/[^\s<>"]+)/).forEach((t,i)=>pre.append(i%2?Object.assign(doc.createElement("a"),{href:t,textContent:t}):t))}
   const remote=/(?:(?:src|srcset|background)\s*=|url\()["'\s]*(?:https?:)?\/\//i.test(mailBody.html);
   doc.querySelectorAll("script,base,meta,link,iframe,frame,object,embed,template").forEach(n=>n.remove());
+  doc.querySelectorAll("[referrerpolicy]").forEach(n=>n.removeAttribute("referrerpolicy")); // no website may learn the address of this page
   doc.querySelectorAll("a,area").forEach(a=>{if(!/^\s*(https?:|mailto:)/i.test(a.getAttribute("href")||""))a.removeAttribute("href");
     a.removeAttribute("xlink:href");a.setAttribute("target","_blank");a.setAttribute("rel","noreferrer noopener")});
   const policy=`default-src 'none'; style-src 'unsafe-inline'; img-src data:${pictures?" https:; upgrade-insecure-requests":""}`;

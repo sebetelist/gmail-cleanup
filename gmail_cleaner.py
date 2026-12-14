@@ -20,11 +20,10 @@ from argparse import ArgumentParser
 from base64 import b64encode, urlsafe_b64decode, urlsafe_b64encode
 from codecs import lookup
 from collections import Counter, deque
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email import message_from_bytes
 from email.header import decode_header
-from email.message import EmailMessage
+from email.message import EmailMessage, Message
 from email.utils import parseaddr, parsedate_to_datetime
 from hashlib import sha256
 from hmac import compare_digest
@@ -64,18 +63,29 @@ HEADER_LIMIT = 10_000  # characters of a subject or a name
 PICTURES_LIMIT = 30_000_000  # characters of inline pictures in one email
 LINKS_LIMIT = 2000  # links of one email to look through
 LETTERS_LIMIT = 20  # unsubscribe emails to one sender at a time
+REQUESTS_LIMIT = 100  # one-click requests to one sender at a time
+REQUEST_TIME = 30  # seconds to wait for one website
 
 # The list of email IDs arrives as one line, which exceeds the default limit in large mailboxes.
 imaplib._MAXLINE = 50_000_000
 
-# People write from these domains, so emails are grouped by address rather than by domain.
-PERSONAL_DOMAINS = {
-    "gmail.com", "googlemail.com", "yandex.ru", "ya.ru", "yandex.com", "yandex.by", "yandex.kz",
-    "mail.ru", "bk.ru", "list.ru", "inbox.ru", "internet.ru", "rambler.ru", "ukr.net", "i.ua",
-    "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "icloud.com", "me.com",
-    "proton.me", "protonmail.com", "gmx.com", "gmx.de", "web.de", "aol.com",
-}
-SECOND_LEVEL = {"co", "com", "net", "org", "gov", "edu", "ac", "msk", "spb", "in", "kiev", "gob"}
+# Different people or companies write from these domains, so emails are grouped by address rather than by domain.
+SHARED_NAMES = {"yahoo", "hotmail", "live", "outlook", "gmx", "yandex"}  # in any country: yahoo.com, yahoo.co.uk
+SHARED_DOMAINS = set((
+    "gmail.com googlemail.com icloud.com me.com mac.com msn.com aol.com ymail.com proton.me protonmail.com pm.me "
+    "fastmail.com zoho.com mail.com tutanota.com comcast.net verizon.net att.net sbcglobal.net cox.net btinternet.com "
+    "sky.com orange.fr wanadoo.fr free.fr laposte.net sfr.fr web.de t-online.de freenet.de libero.it virgilio.it "
+    "alice.it tiscali.it uol.com.br bol.com.br terra.com.br ziggo.nl telenet.be skynet.be wp.pl o2.pl onet.pl "
+    "interia.pl op.pl seznam.cz centrum.cz azet.sk freemail.hu ukr.net i.ua meta.ua ya.ru mail.ru bk.ru list.ru "
+    "inbox.ru internet.ru rambler.ru qq.com 163.com 126.com foxmail.com sina.com naver.com daum.net hanmail.net "
+    "docomo.ne.jp ezweb.ne.jp softbank.ne.jp rediffmail.com bigpond.com shaw.ca rogers.com "
+    "substack.com beehiiv.com shopifyemail.com mailchimpapp.com ccsend.com googlegroups.com appleid.com duck.com"
+).split())
+# Endings of two parts, as in example.co.uk.
+SECOND_LEVEL = set((
+    "ac biz co com edu gen go gob gouv gov gub gv id in ind info ltd me mil ne net nom or org plc sch web "
+    "dp kharkov kiev kyiv lviv msk od odessa pp spb zp"
+).split())
 
 PERIODS = {"": None, "30": 30, "365": 365, "1095": 1095}  # how many days to look back
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -118,10 +128,10 @@ def decode_bytes(data, charset=None):
         if not name or name == "unknown-8bit":
             continue
         try:
-            if lookup(name).name in ("punycode", "idna"):  # not for emails, and very slow on long text
+            if lookup(name).name in ("punycode", "idna", "unicode-escape"):  # not for emails; the first is very slow
                 continue
             return data.decode(name)
-        except (LookupError, UnicodeDecodeError):
+        except (LookupError, ValueError):  # no such encoding, or the text is in a different one
             pass
     return data.decode("utf-8", "replace")
 
@@ -144,24 +154,27 @@ def decode_text(raw):
 
 
 def parse_sender(raw):
-    name, addr = parseaddr(" ".join((raw or "").split()))
+    raw = " ".join((raw or "")[:HEADER_LIMIT].split())
+    try:
+        name, addr = parseaddr(raw)
+    except RecursionError:  # something like a:a:a:a:...
+        name = addr = ""
     if "@" not in addr:
-        found = re.search(r"(?<![\w.+=-])[\w.+=-]+@[\w.-]+", raw or "")
+        found = re.search(r"(?<![\w.+=-])[\w.+=-]+@[\w.-]+", raw)
         addr = found.group(0) if found else ""
-    addr = decode_bytes(addr[:HEADER_LIMIT].encode("utf-8", "surrogateescape"))
+    addr = decode_bytes(addr.encode("utf-8", "surrogateescape"))
     return decode_text(name), TURN_TEXT.sub("", addr).lower()
 
 
 def service_key(addr):
     """news@mail.example.com -> example.com, but test@gmail.com -> test@gmail.com."""
-    if "@" not in addr:
-        return NO_ADDRESS
-    domain = addr.rsplit("@", 1)[1].strip(".")
-    if domain in PERSONAL_DOMAINS:
-        return addr
-    labels = domain.split(".")
+    labels = addr.rpartition("@")[2].strip(".").split(".")
     keep = 3 if len(labels) > 2 and len(labels[-1]) == 2 and labels[-2] in SECOND_LEVEL else 2
-    return ".".join(labels[-keep:])
+    labels = labels[-keep:]
+    domain = ".".join(labels)
+    if "@" not in addr or not domain:
+        return NO_ADDRESS
+    return addr if domain in SHARED_DOMAINS or labels[0] in SHARED_NAMES else domain
 
 
 def parse_unsubscribe(raw, post):
@@ -199,9 +212,8 @@ def parse_message(meta, header_bytes):
     size = re.search(rb"RFC822\.SIZE (\d+)", meta)
     flags = re.search(rb"FLAGS \(([^)]*)\)", meta)
     flags = flags.group(1).lower() if flags else b""
-    got = re.search(rb'INTERNALDATE "[^"]+"', meta)  # arrival time: the date in the email itself can be faked
-    got = got and imaplib.Internaldate2tuple(got.group(0))
-    got = int(time.mktime(got)) if got else 0
+    got = re.search(rb'INTERNALDATE "([^"]+)"', meta)  # arrival time: the date in the email itself can be faked
+    got = parse_date(got.group(1).decode()) if got else 0
     raw = {k.lower(): v for k, v in message_from_bytes(header_bytes).raw_items()}
     name, addr = parse_sender(raw.get("from"))
     return {
@@ -220,11 +232,21 @@ def parse_message(meta, header_bytes):
     }
 
 
+class Part(Message):
+    """A part of an email. The standard class would decode a file name with any encoding, even a very slow one."""
+
+    def get_param(self, *args, **options):
+        value = super().get_param(*args, **options)
+        if isinstance(value, tuple):  # RFC 2231: encoding, language, text
+            value = decode_bytes(value[2].encode("latin-1", "replace"), value[0])
+        return value
+
+
 def parse_body(raw):
     """Get the text to show, the inline pictures and the attachment names."""
     html = text = None
     pictures, files = {}, []
-    for part in message_from_bytes(raw).walk():
+    for part in message_from_bytes(raw, Part).walk():
         if part.is_multipart():
             continue
         kind = part.get_content_type()
@@ -304,7 +326,10 @@ def find_unsubscribe_link(body):
     """Find an unsubscribe link in the email text. Only finds it: the user decides to open it."""
     if body["html"]:
         page = LinkCollector()
-        page.feed(body["html"])
+        try:
+            page.feed(body["html"])
+        except AssertionError:
+            pass  # older Python versions stop at broken markup: use what has been read
         text, links = "".join(page.parts), page.links
     else:
         text = re.sub(r"\s+", " ", body["text"])
@@ -433,17 +458,18 @@ def ask_google(fields):
 def load_client():
     try:
         return check_client(json.loads(CLIENT_FILE.read_text(encoding="utf-8")))
-    except (OSError, ValueError, UserError):
+    except (OSError, ValueError, RecursionError, UserError):  # no file yet, or a broken one
         return None
 
 
 def check_client(data):
     """Accept the whole file from Google Cloud or just a Client ID and Client secret."""
+    if isinstance(data, dict):
+        if "web" in data:
+            raise UserError("website_client")
+        data = data.get("installed", data)
     if not isinstance(data, dict):
         raise UserError("wrong_file")
-    if "web" in data:
-        raise UserError("website_client")
-    data = data.get("installed", data)
     client_id = str(data.get("client_id") or "").strip()
     secret = str(data.get("client_secret") or "").strip()
     if not re.fullmatch(r"[\w-]+\.apps\.googleusercontent\.com", client_id, re.ASCII):
@@ -555,7 +581,12 @@ class Gmail:
         for i, part in enumerate(data):
             if isinstance(part, tuple):
                 tail = data[i + 1] if i + 1 < len(data) and isinstance(data[i + 1], bytes) else b""
-                message = parse_message(part[0] + b" " + tail, part[1])
+                meta = part[0] + b" " + tail
+                try:
+                    message = parse_message(meta, part[1])
+                except Exception as exc:  # one odd email must not stop the rest: list it without a sender
+                    log(type(exc).__name__)
+                    message = parse_message(meta, b"")
                 if message:
                     yield message
 
@@ -664,6 +695,29 @@ def post_one_click(link):
         return False
 
 
+def post_all(links):
+    """One-click unsubscribe, several websites at once. Returns the links that worked."""
+    done = set()
+
+    def post(link):
+        if post_one_click(link):
+            done.add(link)
+
+    def work(part):
+        for link in part:
+            # A website can send its answer one byte at a time and never finish: leave it and go on.
+            request = Thread(target=post, args=(link,), daemon=True)
+            request.start()
+            request.join(REQUEST_TIME)
+
+    workers = [Thread(target=work, args=(links[i::8],), daemon=True) for i in range(8)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join()
+    return done
+
+
 def unsubscribe_mail(link, sender):
     """Turn mailto:address?subject=... into an email, or return None."""
     target, _, query = link[len("mailto:"):].partition("?")
@@ -711,12 +765,31 @@ def send_letters(login, letters):
 # ---------- app state ----------
 
 def load_settings():
+    settings = {"lang": "en", "period": "365"}
     try:
         saved = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        saved = {}
-    return {"lang": saved["lang"] if saved.get("lang") in TEXTS else "en",
-            "period": saved["period"] if saved.get("period") in PERIODS else "365"}
+        for name, known in (("lang", TEXTS), ("period", PERIODS)):
+            if saved.get(name) in known:
+                settings[name] = saved[name]
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+        pass  # no file yet, or a broken one
+    return settings
+
+
+def save_file(path, data):
+    try:
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except OSError as exc:
+        log(f"{path.name}: {exc}")  # no harm: it is forgotten on exit
+
+
+def first_few(messages, limit):
+    """At most this many emails of each sender."""
+    seen = Counter()
+    for message in messages:
+        seen[message["key"]] += 1
+        if seen[message["key"]] <= limit:
+            yield message
 
 
 def in_view(tab="", period=""):
@@ -759,10 +832,7 @@ class App:
 
     def save_settings(self, **changes):
         self.settings.update(changes)
-        try:
-            SETTINGS_FILE.write_text(json.dumps(self.settings), encoding="utf-8")
-        except OSError as exc:
-            log(f"{SETTINGS_FILE.name}: {exc}")  # no harm: the choice is forgotten on exit
+        save_file(SETTINGS_FILE, self.settings)
 
     def set_language(self, lang):
         global language
@@ -770,9 +840,8 @@ class App:
         self.save_settings(lang=language)
 
     def save_client(self, data):
-        client = check_client(data)
-        CLIENT_FILE.write_text(json.dumps(client, indent=2), encoding="utf-8")
-        self.client = client
+        self.client = check_client(data)
+        save_file(CLIENT_FILE, self.client)
 
     def google_url(self, redirect, address="", account=""):
         """The Google page where the user grants access.
@@ -942,9 +1011,9 @@ class App:
     def _unsubscribe_targets(self, group):
         """The latest email with a way to unsubscribe from each address: old links expire."""
         targets = {}
-        for message in sorted(group, key=lambda m: m["date"]):
+        for message in sorted(group, key=lambda m: m["date"], reverse=True):
             if message["unsub"]["link"] or message["unsub"]["mail"]:
-                targets[message["addr"]] = message
+                targets.setdefault(message["addr"], message)
         return targets
 
     def _summary(self, key, group):
@@ -1075,23 +1144,17 @@ class App:
             targets = [m for group in groups.values()
                        for addr, m in self._unsubscribe_targets(group).items()
                        if addr not in self.unsubscribed]
-            status = {}
             quick = [m for m in targets if m["unsub"]["oneclick"]]
-            with ThreadPoolExecutor(8) as pool:
-                for message, ok in zip(quick, pool.map(lambda m: post_one_click(m["unsub"]["link"]), quick)):
-                    if ok:
-                        status[message["addr"]] = "done"
-            letters, written = {}, Counter()
-            for message in targets:
-                if (message["addr"] not in status and message["unsub"]["mail"]
-                        and written[message["key"]] < LETTERS_LIMIT):
-                    try:
-                        letter = unsubscribe_mail(message["unsub"]["mail"], self.address)
-                    except ValueError:  # one broken header must not stop the rest
-                        letter = None
-                    if letter:
-                        letters[message["addr"]] = letter
-                        written[message["key"]] += 1
+            done = post_all(list(dict.fromkeys(m["unsub"]["link"] for m in first_few(quick, REQUESTS_LIMIT))))
+            status = {m["addr"]: "done" for m in quick if m["unsub"]["link"] in done}
+            letters, rest = {}, [m for m in targets if m["addr"] not in status and m["unsub"]["mail"]]
+            for message in first_few(rest, LETTERS_LIMIT):
+                try:
+                    letter = unsubscribe_mail(message["unsub"]["mail"], self.address)
+                except ValueError:  # one broken header must not stop the rest
+                    continue
+                if letter:
+                    letters[message["addr"]] = letter
             if letters:
                 results = send_letters(self.login, list(letters.values()))
                 status.update({addr: "mail" for addr, ok in zip(letters, results) if ok})
@@ -1142,6 +1205,11 @@ class LocalServer(ThreadingHTTPServer):
             self.socket.setsockopt(SOL_SOCKET, ~SO_REUSEADDR, 1)  # SO_EXCLUSIVEADDRUSE
         super().server_bind()
 
+    def handle_error(self, *args):
+        exc = sys.exc_info()[1]
+        if not isinstance(exc, ConnectionError):  # the page was closed or reloaded before the answer
+            log(repr(exc))
+
 
 def make_handler(app, token):
     class Handler(BaseHTTPRequestHandler):
@@ -1159,6 +1227,15 @@ def make_handler(app, token):
                 self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
+
+        def answer(self, action):
+            """Reply with the result of the action, or with its error."""
+            try:
+                status, result = 200, action()
+            except Exception as exc:
+                log(f"{urlsplit(self.path).path}: {type(exc).__name__}: {exc}")
+                status, result = 400, {"error": explain(exc)}
+            self.reply(status, {} if result is None else result)
 
         def local(self):
             return (self.headers.get("Host") or "").rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
@@ -1196,11 +1273,7 @@ def make_handler(app, token):
             if url.path == "/api/search":
                 return self.reply(200, app.search_subjects(query.get("q", [""])[0], *view))
             if url.path == "/api/message":
-                try:
-                    return self.reply(200, app.read_message(int(query.get("uid", ["0"])[0])))
-                except Exception as exc:
-                    log(f"{url.path}: {type(exc).__name__}: {exc}")
-                    return self.reply(400, {"error": explain(exc)})
+                return self.answer(lambda: app.read_message(int(query.get("uid", ["0"])[0])))
             self.reply(404, {"error": tr("not_found")})
 
         actions = {
@@ -1219,18 +1292,16 @@ def make_handler(app, token):
         def do_POST(self):
             if not self.allowed(self.headers.get("X-Token")):
                 return self.reply(403, {"error": tr("use_link")})
-            try:
+            if self.path not in self.actions:
+                return self.reply(404, {"error": tr("not_found")})
+
+            def act():
                 data = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-                action = self.actions.get(self.path)
-                if not action:
-                    return self.reply(404, {"error": tr("not_found")})
                 # Any file may be picked as the Google key, so the data is not always an object.
                 view = (data.get("tab", ""), data.get("period", "")) if isinstance(data, dict) else ("", "")
-                result = action(self, data, view)
-                self.reply(200, {} if result is None else result)
-            except Exception as exc:
-                log(f"{self.path}: {type(exc).__name__}: {exc}")
-                self.reply(400, {"error": explain(exc)})
+                return self.actions[self.path](self, data, view)
+
+            self.answer(act)
 
     return Handler
 
