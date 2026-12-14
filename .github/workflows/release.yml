@@ -52,7 +52,7 @@ jobs:
       - run: >
           pip install --no-deps pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.11 altgraph==0.17.5
           packaging==26.4 pefile==2024.8.26 pywin32-ctypes==0.2.3 setuptools==84.2.1
-      - run: pyinstaller --onefile --name GmailCleanup --add-data "page.html:." gmail_cleaner.py
+      - run: pyinstaller --onefile --windowed --icon docs/icon.ico --name GmailCleanup --add-data "page.html:." gmail_cleaner.py
       - name: The packed app starts and refuses requests without its token
         run: |
           ./dist/GmailCleanup.exe --no-browser --port 8123 &

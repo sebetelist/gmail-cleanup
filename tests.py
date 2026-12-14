@@ -271,6 +271,47 @@ class LocalPage(unittest.TestCase):
         self.assertNotIn("k3y", page.read().decode())
 
 
+class Quitting(unittest.TestCase):
+    def setUp(self):
+        for name, seconds in (("START_WAIT", 30), ("SIGN_IN_WAIT", 30), ("CLOSED_WAIT", 1)):
+            patcher = patch.object(app, name, seconds)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        with patch.object(app, "load_client", return_value=None):
+            self.app = app.App()
+        self.server = app.LocalServer(("127.0.0.1", 0), app.make_handler(self.app, "k3y"))
+        self.addCleanup(self.server.server_close)
+        self.running = Thread(target=self.server.serve_forever, daemon=True)
+        self.running.start()
+        Thread(target=self.server.stop_when_closed, args=(self.app,), daemon=True).start()
+
+    def open_page(self):
+        connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        connection.request("GET", "/api/open", headers={"X-Token": "k3y"})
+        answer = connection.getresponse()
+        self.assertEqual(answer.status, 200)
+        return answer
+
+    def stops(self, seconds):
+        self.running.join(seconds)
+        return not self.running.is_alive()
+
+    def test_quits_after_the_last_page(self):
+        self.assertFalse(self.stops(3), "the browser may need time to start")
+        first, second = self.open_page(), self.open_page()
+        first.close()
+        self.assertFalse(self.stops(3), "one page is still open")
+        second.close()
+        self.assertTrue(self.stops(6))
+
+    def test_waits_for_the_sign_in(self):
+        self.app.pending = {"state": ("verifier", "")}
+        self.open_page().close()
+        self.assertFalse(self.stops(4), "the user is on Google's page")
+        self.app.pending = {}
+        self.assertTrue(self.stops(6))
+
+
 class Languages(unittest.TestCase):
     def test_every_text_is_translated(self):
         def shape(value):

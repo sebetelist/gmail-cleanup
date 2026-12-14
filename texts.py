@@ -45,7 +45,8 @@ ENGLISH = {
         "not_moved": "Gmail did not move the emails. Try again in a moment.",
         "gmail_offline": "Can't reach Gmail. Check your internet connection, VPN or antivirus and try again.",
         "unknown_error": "Something went wrong: {}",
-        "use_link": "Open the page using the link in the program window.",
+        "use_link": "This link no longer works. Start the app again: it opens the page by itself.",
+        "no_browser": "Can't open the browser. Open this address yourself:\n{}",
         "not_found": "Not found",
         "retrying": "failed, trying again: {}",
         "started": "The app is open at: {}\nTo stop, close this window or press Ctrl+C.",
@@ -60,7 +61,7 @@ ENGLISH = {
         "title": "Gmail Cleanup",
         "intro": (
             "See who floods your inbox, unsubscribe, and clear out what you don't need. The app runs on this "
-            "computer and talks to Google directly."),
+            "computer and talks to Google directly. To quit, just close this page."),
         "google": "Sign in with Google",
         "warn": (
             "Google will ask you to confirm the sign-in, then access to your mail. If it warns that the app isn't "
@@ -236,7 +237,8 @@ RUSSIAN = {
         "not_moved": "Gmail не перенёс письма. Попробуйте ещё раз чуть позже.",
         "gmail_offline": "Нет связи с Gmail. Проверьте интернет, VPN или антивирус и попробуйте снова.",
         "unknown_error": "Что-то пошло не так: {}",
-        "use_link": "Откройте страницу по ссылке из окна программы.",
+        "use_link": "Эта ссылка больше не работает. Запустите программу снова: она сама откроет страницу.",
+        "no_browser": "Не получилось открыть браузер. Откройте этот адрес сами:\n{}",
         "not_found": "Не найдено",
         "retrying": "сбой, пробую ещё раз: {}",
         "started": "Страница программы: {}\nЧтобы закончить, закройте это окно или нажмите Ctrl+C.",
@@ -251,7 +253,7 @@ RUSSIAN = {
         "title": "Уборка Gmail",
         "intro": (
             "Программа покажет, кто заваливает вашу почту, поможет отписаться и убрать лишнее. Она работает на этом "
-            "компьютере и связывается с Google напрямую."),
+            "компьютере и связывается с Google напрямую. Чтобы выйти из неё, просто закройте эту страницу."),
         "google": "Войти через Google",
         "warn": (
             "Google попросит подтвердить вход, а затем доступ к почте. Если он предупредит, что приложение не "

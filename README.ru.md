@@ -72,11 +72,11 @@
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). Устанавливать ничего не нужно: положите файл в отдельную папку и дважды щёлкните по нему.
 - **macOS и Linux:** [код в ZIP-архиве](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). Нужен [Python](https://www.python.org/downloads/) 3.10 или новее. Распакуйте архив и выполните в этой папке `python3 gmail_cleaner.py`. Если вы ставили Python для Mac с сайта python.org, сначала откройте его папку в «Программах» и дважды щёлкните `Install Certificates.command`: без этого Python не может связаться с Google.
 
-Windows может сказать, что не знает эту программу, потому что у неё нет платной подписи. Нажмите **Подробнее**, затем **Выполнить в любом случае**. Файл собирает сам GitHub из кода в этом репозитории. Если хотите запускать сам код, скачайте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), распакуйте его и дважды щёлкните `start.bat`.
+Windows может сказать, что не знает эту программу, потому что у неё нет платной подписи. Нажмите **Подробнее**, затем **Выполнить в любом случае**. Файл собирает сам GitHub из кода в этом репозитории. Если хотите запускать сам код, скачайте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), распакуйте его и дважды щёлкните `start.bat`. При первом запуске в этой папке появится ярлык **Gmail Cleanup** с иконкой, его можно скопировать на рабочий стол.
 
 На некоторых компьютерах с Windows 11 защита Smart App Control блокирует программу без кнопки **Выполнить в любом случае**, и `start.bat` тоже. Тогда установите [Python](https://www.python.org/downloads/), распакуйте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), откройте в этой папке терминал и выполните `python gmail_cleaner.py`.
 
-Чтобы закончить, закройте окно программы.
+Своего окна у программы нет, только страница в браузере. Чтобы закончить, закройте эту страницу: программа сама остановится в течение полуминуты.
 
 ## Вход через Google
 

@@ -1,15 +1,13 @@
 See who floods your Gmail inbox, unsubscribe, and move what you don't need to Trash.
 
-## What's new in 1.0.1
+## What's new in 1.1.0
 
-This version fixes security and reliability problems, so please update from 1.0.0.
+- No console window any more, only the page in your browser
+- To quit, close the page: the app finishes what it is doing and stops by itself within half a minute
+- The app has an icon, also on the browser tab
+- With Python on Windows, `start.bat` makes a **Gmail Cleanup** shortcut with the icon, and says clearly if Python is missing or the ZIP isn't unpacked
 
-- One odd email, for example with a broken encoding or a date before 1970, no longer stops the whole mailbox from being read
-- Emails made to freeze the app no longer freeze it, and a website that never finishes its answer no longer blocks unsubscribing
-- On Windows, another program can no longer listen on the app's local port
-- A mailing list can no longer make the app send a long text of its own in your name when you unsubscribe
-- People with addresses such as yahoo.co.uk, gmx.net or orange.fr, and newsletters from services such as Substack, are now separate senders instead of one
-- A damaged settings file no longer keeps the app from starting
+If you still have 1.0.0, this version also brings the security and reliability fixes of [1.0.1](https://github.com/sebetelist/gmail-cleanup/releases/tag/v1.0.1).
 
 To update, close the app, download the new file and put it in place of the old one. Your Google key stays.
 

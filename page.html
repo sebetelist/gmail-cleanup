@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Gmail</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='56' fill='%230a7352'/%3E%3Crect x='32' y='56' width='192' height='144' rx='18' fill='%23fff'/%3E%3Cpath d='m78 128 34 34 64-66' fill='none' stroke='%230a7352' stroke-width='30' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e8efeb,#0e1412);--card:light-dark(#fff,#18201d);--sunk:light-dark(#f2f6f4,#212b27);
 --ink:light-dark(#14231d,#e5ede9);--dim:light-dark(#56655e,#9aaaa3);--line:light-dark(#dce5e0,#2c3833);
@@ -422,5 +423,7 @@ $("spamOne").onclick=()=>{const s=services.find(x=>x.key==current);move("spam",{
 $("trashMessages").onclick=()=>move("trash",{uids:[...chosen]},chosen.size);
 for(const n of document.querySelectorAll(".lang"))for(const [id,{language:name}] of Object.entries(TEXTS)){
   const b=el("button",{type:"button",lang:id,title:name,ariaLabel:name},id.toUpperCase());b.onclick=()=>setLang(id);n.append(b)}
-drawText();refresh();
+// The app has no window of its own: it quits when no page keeps this request open.
+async function stayOpen(){for(;;){try{await (await fetch("/api/open",{headers:{"X-Token":token}})).text()}catch{}await new Promise(r=>setTimeout(r,2000))}}
+drawText();refresh();stayOpen();
 </script></body></html>

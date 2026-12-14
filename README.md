@@ -72,11 +72,11 @@ No server in the middle: the app talks to Google directly.
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). There is nothing to install: put it in its own folder and double-click it.
 - **macOS and Linux:** [the code as a ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). You need [Python](https://www.python.org/downloads/) 3.10 or newer. Unpack it and run `python3 gmail_cleaner.py` in that folder. If you got Python for Mac from python.org, first open its folder in Applications and double-click `Install Certificates.command`: without it Python can't connect to Google.
 
-Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, download [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), unpack it and double-click `start.bat`.
+Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, download [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), unpack it and double-click `start.bat`. The first start also makes a **Gmail Cleanup** shortcut with an icon in that folder. You can copy it to the desktop.
 
 On some Windows 11 computers, Smart App Control blocks the app without a **Run anyway** button, and it blocks `start.bat` too. Then install [Python](https://www.python.org/downloads/), unpack [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), open a terminal in that folder and run `python gmail_cleaner.py`.
 
-To quit, close the program window.
+The app has no window of its own, only the page in your browser. To quit, close that page: the app stops by itself within half a minute.
 
 ## Sign in with Google
 

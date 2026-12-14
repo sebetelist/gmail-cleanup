@@ -56,6 +56,7 @@ RETRY_PAUSES = (0.3, 2)  # seconds to wait before each retry
 FETCH_BATCH = 400
 SCAN_CONNECTIONS = 4  # Gmail allows up to 15
 IDLE_LIMIT = 120  # reconnect after this many idle seconds
+START_WAIT, SIGN_IN_WAIT, CLOSED_WAIT = 300, 900, 20  # seconds without an open page before the app quits
 MOVE_BATCH = 400
 BODY_LIMIT = 4_000_000  # read only the start, to skip heavy attachments
 # Emails come from strangers, so these limits keep a hostile one from freezing the app.
@@ -1200,6 +1201,30 @@ class LocalServer(ThreadingHTTPServer):
     # On Windows the default lets another program listen on the same port and receive our requests.
     allow_reuse_address = sys.platform != "win32"
 
+    def __init__(self, *args):
+        self.lock, self.active, self.opened, self.last = Lock(), 0, False, time.monotonic()
+        super().__init__(*args)
+
+    def process_request_thread(self, *args):
+        with self.lock:
+            self.active += 1
+        try:
+            super().process_request_thread(*args)
+        finally:
+            with self.lock:
+                self.active, self.last = self.active - 1, time.monotonic()
+
+    def stop_when_closed(self, app):
+        """Quit some time after the last page was closed and the last action finished. There is no window to close."""
+        while True:
+            # Google's pages replace ours during the sign-in, so the user needs time to come back.
+            wait = SIGN_IN_WAIT if app.pending else CLOSED_WAIT if self.opened else START_WAIT
+            with self.lock:
+                if not self.active and time.monotonic() - self.last > wait:
+                    break
+            time.sleep(1)
+        self.shutdown()
+
     def server_bind(self):
         if sys.platform == "win32":
             self.socket.setsockopt(SOL_SOCKET, ~SO_REUSEADDR, 1)  # SO_EXCLUSIVEADDRUSE
@@ -1216,11 +1241,13 @@ def make_handler(app, token):
         def log_message(self, *args):
             pass
 
-        def reply(self, status, body, content_type="application/json; charset=utf-8", extra=()):
+        def reply(self, status, body, content_type="application/json; charset=utf-8", extra=(), endless=False):
             if not isinstance(body, bytes):
                 body = json.dumps(body, ensure_ascii=False).encode("utf-8", "replace")
             self.send_response(status)
-            for name, value in (("Content-Type", content_type), ("Content-Length", str(len(body))),
+            if not endless:
+                self.send_header("Content-Length", str(len(body)))
+            for name, value in (("Content-Type", content_type),
                                 ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"),
                                 ("X-Content-Type-Options", "nosniff"),
                                 ("X-DNS-Prefetch-Control", "off"), *extra):
@@ -1244,6 +1271,18 @@ def make_handler(app, token):
             # Other websites don't know the token, so they can't control the mailbox.
             return self.local() and compare_digest((given or "").encode(), token.encode())
 
+        def wait_for_close(self):
+            """Every open page keeps one request running, so the app knows when the last page is closed."""
+            self.server.opened = True
+            self.reply(200, b"", "text/plain", endless=True)
+            self.connection.settimeout(15)
+            while True:
+                try:
+                    self.connection.recv(1)
+                    return  # closed: a page sends nothing more
+                except TimeoutError:
+                    self.wfile.write(b" ")  # some browsers drop a silent connection
+
         def redirect_uri(self):
             return f"http://127.0.0.1:{self.server.server_port}/oauth"
 
@@ -1266,6 +1305,8 @@ def make_handler(app, token):
             if not self.allowed(self.headers.get("X-Token")):
                 return self.reply(403, {"error": tr("use_link")})
             view = query.get("tab", [""])[0], query.get("period", [""])[0]
+            if url.path == "/api/open":
+                return self.wait_for_close()
             if url.path == "/api/state":
                 return self.reply(200, app.state(view[0]))
             if url.path == "/api/messages":
@@ -1311,6 +1352,15 @@ PAGE = Path(__file__).with_name("page.html").read_text(encoding="utf-8").replace
     "__TEXTS__", json.dumps({lang: texts["page"] for lang, texts in TEXTS.items()}, ensure_ascii=False))
 
 
+def show_error(text):
+    """Without a console a message box is the only way to say that the app didn't start."""
+    if sys.platform == "win32" and sys.stderr is None:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, text, "Gmail Cleanup", 0x10)
+    else:
+        log(text)
+
+
 def main():
     global language
     app = App()
@@ -1328,7 +1378,9 @@ def main():
     url = f"http://127.0.0.1:{server.server_port}/?t={token}"
     print(tr("started", url), flush=True)
     if not args.no_browser:
-        open_browser(url)
+        Thread(target=server.stop_when_closed, args=(app,), daemon=True).start()
+        if not open_browser(url):
+            Thread(target=show_error, args=(tr("no_browser", url),), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -1336,4 +1388,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as error:
+        show_error(f"{type(error).__name__}: {error}")
+        sys.exit(1)
