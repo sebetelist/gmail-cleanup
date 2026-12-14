@@ -1,0 +1,10 @@
+# Google keys and personal settings. Never publish these.
+# All JSON is ignored on purpose: google_client.json, client_secret_*.json, copies, settings.json.
+*.json
+*.json.*
+*.bak
+.env
+
+__pycache__/
+*.pyc
+*.log
