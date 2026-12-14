@@ -10,9 +10,9 @@
 ## Скачать
 
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). Устанавливать ничего не нужно: положите файл в отдельную папку и дважды щёлкните по нему.
-- **macOS и Linux:** [gmail_cleaner.py](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/gmail_cleaner.py). Нужен [Python](https://www.python.org/downloads/) 3.10 или новее. Выполните `python3 gmail_cleaner.py`.
+- **macOS и Linux:** [код в ZIP-архиве](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). Нужен [Python](https://www.python.org/downloads/) 3.10 или новее. Распакуйте архив и выполните в этой папке `python3 gmail_cleaner.py`.
 
-Windows может сказать, что не знает эту программу, потому что у неё нет платной подписи. Нажмите **Подробнее**, затем **Выполнить в любом случае**. Файл собирает сам GitHub из кода в этом репозитории. Если хотите запускать сам код, скачайте репозиторий и дважды щёлкните `start.bat`.
+Windows может сказать, что не знает эту программу, потому что у неё нет платной подписи. Нажмите **Подробнее**, затем **Выполнить в любом случае**. Файл собирает сам GitHub из кода в этом репозитории. Если хотите запускать сам код, скачайте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), распакуйте его и дважды щёлкните `start.bat`.
 
 Чтобы закончить, закройте окно программы.
 
@@ -54,4 +54,4 @@ Google просит у каждой программы ключ. В этом р�
 
 ## Для разработчиков
 
-Вся программа в одном файле `gmail_cleaner.py`, используется только стандартная библиотека Python. Если отправить тег, например `v1.0.1`, GitHub сам соберёт `.exe` и опубликует релиз.
+Программа использует только стандартную библиотеку Python. Логика лежит в `gmail_cleaner.py`, все английские и русские тексты в `texts.py`. Если отправить тег, например `v1.0.1`, GitHub сам соберёт `.exe` и опубликует релиз.

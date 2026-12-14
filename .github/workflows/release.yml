@@ -49,5 +49,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$GITHUB_REF_NAME" dist/GmailCleanup.exe gmail_cleaner.py
+          gh release create "$GITHUB_REF_NAME" dist/GmailCleanup.exe
           --verify-tag --title "Gmail Cleanup $GITHUB_REF_NAME" --notes-file .github/release-notes.md

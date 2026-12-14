@@ -10,9 +10,9 @@ The app runs on your own computer and opens as a page in your browser. The inter
 ## Download
 
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). There is nothing to install: put it in its own folder and double-click it.
-- **macOS and Linux:** [gmail_cleaner.py](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/gmail_cleaner.py). You need [Python](https://www.python.org/downloads/) 3.10 or newer. Run `python3 gmail_cleaner.py`.
+- **macOS and Linux:** [the code as a ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). You need [Python](https://www.python.org/downloads/) 3.10 or newer. Unpack it and run `python3 gmail_cleaner.py` in that folder.
 
-Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, download the repository and double-click `start.bat`.
+Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, download [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), unpack it and double-click `start.bat`.
 
 To quit, close the program window.
 
@@ -54,4 +54,4 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 
 ## For developers
 
-The whole app is one file, `gmail_cleaner.py`, and uses only the Python standard library. Pushing a tag such as `v1.0.1` makes GitHub build the `.exe` and publish a release.
+The app uses only the Python standard library. The logic is in `gmail_cleaner.py`, all English and Russian texts are in `texts.py`. Pushing a tag such as `v1.0.1` makes GitHub build the `.exe` and publish a release.

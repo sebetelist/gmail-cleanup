@@ -43,6 +43,8 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from webbrowser import open as open_browser
 
+from texts import TEXTS
+
 IMAP_HOST = "imap.gmail.com"
 SMTP_HOST = "smtp.gmail.com"
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -83,77 +85,23 @@ FOLDER_LIMITS = (1000, 2000, 5000, 10000)  # the limits offered in Gmail setting
 
 NO_ADDRESS = "?"  # key for emails without a sender
 
-language = "en"  # interface language: "en" or "ru"
-RUSSIAN = {
-    "Enter your email address and app password.": "Введите адрес почты и пароль приложения.",
-    "The address or password contains non-Latin characters. Check your keyboard layout.":
-        "В адресе или пароле есть нелатинские символы. Проверьте раскладку.",
-    "Gmail rejected the sign-in. You need a 16-character app password, not your regular password. Gmail said: {}":
-        "Gmail не принял вход. Нужен именно 16-значный пароль приложения, а не обычный пароль от почты. Ответ Gmail: {}",
-    "Google did not grant access to your mail. Sign in again and allow access to Gmail.":
-        "Google не дал доступ к почте. Войдите ещё раз и разрешите доступ к Gmail.",
-    "Google did not share your email address. Try signing in again.":
-        "Google не сообщил адрес почты. Попробуйте войти ещё раз.",
-    "Gmail rejected the Google sign-in. Gmail said: {}": "Gmail не принял вход через Google. Ответ Gmail: {}",
-    "Your Google sign-in has expired. Sign in again.": "Вход через Google устарел. Войдите ещё раз.",
-    "Google did not recognize the app. Check the Client ID and Client secret in the sign-in setup.":
-        "Google не узнал программу. Проверьте Client ID и Client secret в настройке входа.",
-    "Google returned an error: {}": "Google вернул ошибку: {}",
-    "Can't reach Google. Check your internet connection or VPN and try again.":
-        "Нет связи с Google. Проверьте интернет или VPN и попробуйте снова.",
-    "That's not the right file. Choose the JSON downloaded from Google Cloud.":
-        "Это не тот файл. Нужен JSON, скачанный из Google Cloud.",
-    "This client was created for a website. Create a new one with the type Desktop app.":
-        "Этот клиент создан для сайта. Создайте новый с типом Desktop app.",
-    "The Client ID must end with .apps.googleusercontent.com":
-        "Client ID должен заканчиваться на .apps.googleusercontent.com",
-    "Can't see the All Mail and Trash folders. In Gmail, open Settings → Labels and turn on \"Show in IMAP\" for both.":
-        "Не видно папок «Вся почта» и «Корзина». В Gmail откройте Настройки → Ярлыки и включите для них «Показывать в IMAP».",
-    "Gmail returned an error: {}": "Gmail вернул ошибку: {}",
-    "This email is no longer in your mailbox.": "Этого письма уже нет в почте.",
-    "Can't see the Spam folder. In Gmail, open Settings → Labels and turn on \"Show in IMAP\" for it.":
-        "Не видно папки «Спам». В Gmail откройте Настройки → Ярлыки и включите для неё «Показывать в IMAP».",
-    "Gmail has renumbered your emails. Sign out and sign in again.":
-        "Gmail поменял нумерацию писем. Выйдите и войдите снова.",
-    "Set up Google sign-in first.": "Сначала настройте вход через Google.",
-    "Unknown period.": "Неизвестный период.",
-    "Google sign-in was cancelled.": "Вход через Google отменён.",
-    "Google did not complete the sign-in: {}": "Google не выполнил вход: {}",
-    "Your mail is already being read.": "Проверка уже идёт.",
-    "This email is no longer in the list.": "Этого письма уже нет в списке.",
-    "Wait until your mail has been read.": "Сначала дождитесь конца проверки.",
-    "Gmail did not move the emails. Try again in a moment.":
-        "Gmail не перенёс письма. Попробуйте ещё раз чуть позже.",
-    "Can't reach Gmail. Check your internet connection, VPN or antivirus and try again.":
-        "Нет связи с Gmail. Проверьте интернет, VPN или антивирус и попробуйте снова.",
-    "Something went wrong: {}": "Что-то пошло не так: {}",
-    "Open the page using the link in the program window.": "Откройте страницу по ссылке из окна программы.",
-    "Not found": "Не найдено",
-    "failed, trying again: {}": "сбой, пробую ещё раз: {}",
-    "The app is open at: {}\nTo stop, close this window or press Ctrl+C.":
-        "Страница программы: {}\nЧтобы закончить, закройте это окно или нажмите Ctrl+C.",
-    "page port (any free port by default)": "порт страницы (по умолчанию любой свободный)",
-    "don't open the browser, just show the link": "не открывать браузер, только показать ссылку",
-    "Clean mailing lists out of Gmail": "Уборка Gmail от рассылок",
-}
+language = "en"  # interface language, one of TEXTS
 
 
-def tr(text, *details):
+def tr(key, *details):
     """Text in the chosen language. Details replace {}."""
-    if language == "ru":
-        text = RUSSIAN.get(text, text)
-    return text.format(*details) if details else text
+    return TEXTS[language]["app"][key].format(*details)
 
 
 class UserError(Exception):
-    """An error to show to the user. Its language is chosen when the text is shown."""
+    """An error to show to the user, named by its key in TEXTS. Its language is chosen when it is shown."""
 
-    def __init__(self, text, *details):
-        super().__init__(text, *details)
-        self.text, self.details = text, details
+    def __init__(self, key, *details):
+        super().__init__(key, *details)
+        self.key, self.details = key, details
 
     def __str__(self):
-        return tr(self.text, *self.details)
+        return tr(self.key, *self.details)
 
 
 class GmailError(UserError):
@@ -394,18 +342,17 @@ class PasswordLogin:
     def __init__(self, address, password):
         self.address, self.password = address.strip(), "".join(password.split())
         if "@" not in self.address or not self.password:
-            raise UserError("Enter your email address and app password.")
+            raise UserError("no_password")
 
     def imap(self, conn):
         try:
             conn.login(self.address, self.password)
         except UnicodeEncodeError:
-            raise UserError("The address or password contains non-Latin characters. Check your keyboard layout.")
+            raise UserError("latin_only")
         except imaplib.IMAP4.abort:
             raise  # a dropped connection, not a wrong password
         except imaplib.IMAP4.error as exc:
-            raise UserError("Gmail rejected the sign-in. You need a 16-character app password, not your regular "
-                            "password. Gmail said: {}", server_text(exc))
+            raise UserError("bad_password", server_text(exc))
 
     def smtp(self, conn):
         conn.login(self.address, self.password)
@@ -416,7 +363,7 @@ class GoogleLogin:
 
     def __init__(self, client, answer, address):
         if GMAIL_SCOPE not in answer.get("scope", "").split():
-            raise UserError("Google did not grant access to your mail. Sign in again and allow access to Gmail.")
+            raise UserError("no_mail_access")
         self.client, self.lock, self.address = client, Lock(), address
         self.refresh = answer.get("refresh_token", "")
         self._remember(answer)
@@ -442,7 +389,7 @@ class GoogleLogin:
         except imaplib.IMAP4.error as exc:
             if self.refresh:
                 self.expires = 0  # get a new key on the next try
-            raise GmailError("Gmail rejected the Google sign-in. Gmail said: {}", server_text(exc))
+            raise GmailError("google_rejected", server_text(exc))
 
     def smtp(self, conn):
         auth = self._auth_string()
@@ -458,7 +405,7 @@ def read_account(id_token):
         account = json.loads(urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
         return account["email"], account.get("sub") or account["email"]
     except (IndexError, KeyError, ValueError):
-        raise UserError("Google did not share your email address. Try signing in again.")
+        raise UserError("no_address")
 
 
 def ask_google(fields):
@@ -474,14 +421,13 @@ def ask_google(fields):
             details = {}
         code = details.get("error", "")
         if code == "invalid_grant":
-            raise UserError("Your Google sign-in has expired. Sign in again.")
+            raise UserError("google_expired")
         if code in ("invalid_client", "unauthorized_client") or "client_secret" in details.get("error_description", ""):
-            raise UserError("Google did not recognize the app. Check the Client ID and Client secret in the sign-in "
-                            "setup.")
+            raise UserError("bad_client")
         kind = GmailError if exc.code >= 500 else UserError
-        raise kind("Google returned an error: {}", details.get("error_description") or code or exc.code)
+        raise kind("google_error", details.get("error_description") or code or exc.code)
     except URLError:
-        raise GmailError("Can't reach Google. Check your internet connection or VPN and try again.")
+        raise GmailError("google_offline")
 
 
 def load_client():
@@ -494,14 +440,14 @@ def load_client():
 def check_client(data):
     """Accept the whole file from Google Cloud or just a Client ID and Client secret."""
     if not isinstance(data, dict):
-        raise UserError("That's not the right file. Choose the JSON downloaded from Google Cloud.")
+        raise UserError("wrong_file")
     if "web" in data:
-        raise UserError("This client was created for a website. Create a new one with the type Desktop app.")
+        raise UserError("website_client")
     data = data.get("installed", data)
     client_id = str(data.get("client_id") or "").strip()
     secret = str(data.get("client_secret") or "").strip()
     if not re.fullmatch(r"[\w-]+\.apps\.googleusercontent\.com", client_id, re.ASCII):
-        raise UserError("The Client ID must end with .apps.googleusercontent.com")
+        raise UserError("bad_client_id")
     return {"client_id": client_id, **({"client_secret": secret} if secret else {})}
 
 
@@ -544,8 +490,7 @@ class Gmail:
             folders = self._folders()
             self.folders = {"trash": folders.get("\\trash"), "spam": folders.get("\\junk")}
             if "\\all" not in folders or not self.folders["trash"]:
-                raise UserError("Can't see the All Mail and Trash folders. In Gmail, open Settings → Labels and turn "
-                                "on \"Show in IMAP\" for both.")
+                raise UserError("no_folders")
             self.count = int(self._ok(self.conn.select(folders["\\all"], readonly=readonly))[0] or 0)
             self.uidvalidity = self.conn.response("UIDVALIDITY")[1]
         except BaseException:
@@ -567,7 +512,7 @@ class Gmail:
     def _ok(self, result):
         status, data = result
         if status != "OK":
-            raise GmailError("Gmail returned an error: {}", server_text(data[0] if data else status))
+            raise GmailError("gmail_error", server_text(data[0] if data else status))
         return data
 
     def _folders(self):
@@ -619,13 +564,12 @@ class Gmail:
         for part in self._ok(self.conn.uid("FETCH", str(uid), f"(UID BODY.PEEK[]<0.{BODY_LIMIT}>)")):
             if isinstance(part, tuple):
                 return part[1]
-        raise UserError("This email is no longer in your mailbox.")
+        raise UserError("email_gone")
 
     def move(self, uids, place):
         """Move emails to Trash or Spam and return the IDs of those that really moved."""
         if not self.folders[place]:
-            raise UserError("Can't see the Spam folder. In Gmail, open Settings → Labels and turn on \"Show in "
-                            "IMAP\" for it.")
+            raise UserError("no_spam_folder")
         gone = set()
         for batch in chunks(sorted(uids), MOVE_BATCH):
             ids = uid_set(batch)
@@ -674,13 +618,13 @@ class Session:
                     self.box = Gmail(self.login, self.readonly)
                     self.uidvalidity = self.uidvalidity or self.box.uidvalidity
                 if self.box.uidvalidity != self.uidvalidity:
-                    raise UserError("Gmail has renumbered your emails. Sign out and sign in again.")
+                    raise UserError("renumbered")
                 return action(self.box)
             except TEMPORARY as exc:
                 self.close(broken=True)
                 if pause is None:
                     raise
-                log(tr("failed, trying again: {}", f"{type(exc).__name__}: {exc}"))
+                log(tr("retrying", f"{type(exc).__name__}: {exc}"))
                 time.sleep(pause)
             except BaseException:
                 self.close()
@@ -771,7 +715,7 @@ def load_settings():
         saved = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         saved = {}
-    return {"lang": saved["lang"] if saved.get("lang") in ("ru", "en") else "en",
+    return {"lang": saved["lang"] if saved.get("lang") in TEXTS else "en",
             "period": saved["period"] if saved.get("period") in PERIODS else "365"}
 
 
@@ -822,7 +766,7 @@ class App:
 
     def set_language(self, lang):
         global language
-        language = "ru" if lang == "ru" else "en"
+        language = lang if lang in TEXTS else "en"
         self.save_settings(lang=language)
 
     def save_client(self, data):
@@ -836,7 +780,7 @@ class App:
         The address is requested first and mail access second. If both are requested at once,
         Google shows an unticked box that is easy to miss, and the sign-in fails."""
         if not self.client:
-            raise UserError("Set up Google sign-in first.")
+            raise UserError("no_client")
         state, verifier = token_urlsafe(24), token_urlsafe(64)
         with self.lock:
             self.pending = {state: (verifier, address)}
@@ -859,8 +803,8 @@ class App:
         try:
             if not code:
                 if error == "access_denied":
-                    raise UserError("Google sign-in was cancelled.")
-                raise UserError("Google did not complete the sign-in: {}", error or "?")
+                    raise UserError("google_cancelled")
+                raise UserError("google_failed", error or "?")
             answer = ask_google({**self.client, "grant_type": "authorization_code", "code": code,
                                  "code_verifier": verifier, "redirect_uri": redirect})
             if not address:
@@ -874,10 +818,10 @@ class App:
     def start_scan(self, login, period=None):
         period = self.period if period is None else period
         if period not in PERIODS:
-            raise UserError("Unknown period.")
+            raise UserError("unknown_period")
         with self.lock:
             if self.phase == "scanning":
-                raise UserError("Your mail is already being read.")
+                raise UserError("already_reading")
             self.phase, self.failure, self.done, self.total = "scanning", None, 0, 0
             self.period, self.loaded = period, 0
             if login.address != self.address:
@@ -889,10 +833,10 @@ class App:
     def set_period(self, period):
         """A shorter period only filters the list, a longer one reads the missing emails."""
         if period not in PERIODS:
-            raise UserError("Unknown period.")
+            raise UserError("unknown_period")
         with self.trash_lock, self.lock:
             if self.phase != "ready":
-                raise UserError("Wait until your mail has been read.")
+                raise UserError("still_reading")
             if (PERIODS[period] or inf) > self.loaded:
                 self.phase, self.failure, self.done, self.total = "scanning", None, 0, 0
                 Thread(target=self._scan, args=(period,), daemon=True).start()
@@ -1043,7 +987,7 @@ class App:
             with self.lock:
                 login, known = self.login, self.phase == "ready" and uid in self.messages
             if not known:
-                raise UserError("This email is no longer in the list.")
+                raise UserError("not_in_list")
             if self.reader is None:
                 self.reader = Session(login, self.uidvalidity)
             raw = self.reader.run(lambda box: box.fetch_body(uid))
@@ -1084,7 +1028,7 @@ class App:
         with self.trash_lock:
             with self.lock:
                 if self.phase != "ready":
-                    raise UserError("Wait until your mail has been read.")
+                    raise UserError("still_reading")
                 chosen = [u for u, m in self.messages.items()
                           if (u in uids or m["key"] in keys and shown(m)) and not m["starred"]]
             if not chosen:
@@ -1099,7 +1043,7 @@ class App:
                 for batch in chunks([u for u in chosen if u not in starred | gone], MOVE_BATCH):
                     gone.update(box.move(batch, place))
                 if set(chosen) - starred - gone:
-                    raise GmailError("Gmail did not move the emails. Try again in a moment.")
+                    raise GmailError("not_moved")
 
             try:
                 if self.mover is None or self.mover.login is not self.login:
@@ -1124,7 +1068,7 @@ class App:
         with self.trash_lock:
             with self.lock:
                 if self.phase != "ready":
-                    raise UserError("Wait until your mail has been read.")
+                    raise UserError("still_reading")
                 for message in self.messages.values():
                     if message["key"] in keys and shown(message):
                         groups.setdefault(message["key"], []).append(message)
@@ -1171,7 +1115,7 @@ class App:
         with self.trash_lock:
             with self.lock:
                 if self.phase == "scanning":
-                    raise UserError("Wait until your mail has been read.")
+                    raise UserError("still_reading")
                 self.phase, self.messages, self.login, self.failure, self.loaded = "login", {}, None, None, 0
             self._close_mover()
         with self.reader_lock:
@@ -1182,8 +1126,8 @@ def explain(exc):
     if isinstance(exc, UserError):
         return str(exc)
     if isinstance(exc, (gaierror, TimeoutError, ConnectionError, SSLError, imaplib.IMAP4.abort)):
-        return tr("Can't reach Gmail. Check your internet connection, VPN or antivirus and try again.")
-    return tr("Something went wrong: {}", f"{type(exc).__name__}: {exc}")
+        return tr("gmail_offline")
+    return tr("unknown_error", f"{type(exc).__name__}: {exc}")
 
 
 # ---------- local page ----------
@@ -1243,7 +1187,7 @@ def make_handler(app, token):
                 if following is not None:
                     return self.reply(302, b"", extra=[("Location", following or f"/?t={token}")])
             if not self.allowed(self.headers.get("X-Token")):
-                return self.reply(403, {"error": tr("Open the page using the link in the program window.")})
+                return self.reply(403, {"error": tr("use_link")})
             view = query.get("tab", [""])[0], query.get("period", [""])[0]
             if url.path == "/api/state":
                 return self.reply(200, app.state(view[0]))
@@ -1257,7 +1201,7 @@ def make_handler(app, token):
                 except Exception as exc:
                     log(f"{url.path}: {type(exc).__name__}: {exc}")
                     return self.reply(400, {"error": explain(exc)})
-            self.reply(404, {"error": tr("Not found")})
+            self.reply(404, {"error": tr("not_found")})
 
         actions = {
             "/api/login": lambda self, data, view: app.start_scan(PasswordLogin(data["address"], data["password"])),
@@ -1274,12 +1218,12 @@ def make_handler(app, token):
 
         def do_POST(self):
             if not self.allowed(self.headers.get("X-Token")):
-                return self.reply(403, {"error": tr("Open the page using the link in the program window.")})
+                return self.reply(403, {"error": tr("use_link")})
             try:
                 data = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
                 action = self.actions.get(self.path)
                 if not action:
-                    return self.reply(404, {"error": tr("Not found")})
+                    return self.reply(404, {"error": tr("not_found")})
                 # Any file may be picked as the Google key, so the data is not always an object.
                 view = (data.get("tab", ""), data.get("period", "")) if isinstance(data, dict) else ("", "")
                 result = action(self, data, view)
@@ -1457,78 +1401,23 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
 
 <script nonce="__NONCE__">
 const $=id=>document.getElementById(id), token=new URLSearchParams(location.search).get("t");
-// All page texts in both languages. Email content never gets here, so the texts may contain markup.
-const out=(url,text)=>`<a href="${url}" target="_blank" rel="noreferrer noopener">${text}</a>`;
+const TEXTS=__TEXTS__;
 // Formatters are created once: making one for every row is very slow.
 const formats={};
-const format=()=>formats[lang]??={num:new Intl.NumberFormat(L.locale),date:new Intl.DateTimeFormat(L.locale,{day:"numeric",month:"short",year:"numeric"})};
+function format(){
+  const to=L.locale,number=n=>new Intl.NumberFormat(to,{minimumFractionDigits:n,maximumFractionDigits:n});
+  return formats[lang]??={num:number(0),mb:number(1),date:new Intl.DateTimeFormat(to,{day:"numeric",month:"short",year:"numeric"}),form:new Intl.PluralRules(to)}}
 const num=n=>format().num.format(n);
-const ruForm=(n,a,b,c)=>{const d=n%10,h=n%100;return num(n)+" "+(d==1&&h!=11?a:d>1&&d<5&&(h<12||h>14)?b:c)},enForm=(n,a)=>num(n)+" "+a+(n==1?"":"s");
-const TEXT={ru:{
-  locale:"ru",title:"Уборка Gmail",intro:"Программа покажет, кто заваливает вашу почту, поможет отписаться и убрать лишнее. Она работает на этом компьютере и связывается с Google напрямую.",
-  google:"Войти через Google",warn:"Google попросит подтвердить вход, а затем доступ к почте. Если он предупредит, что приложение не проверено, нажмите «Продолжить»: это ваш собственный ключ.",
-  setup:"Настроить вход через Google (один раз)",setupWhy:"Google просит у каждой программы ключ. Вы создаёте свой, поэтому доступ к почте есть только у вас.",
-  step1:`${out("https://console.cloud.google.com/projectcreate","Создайте проект")} с любым названием, например test. Дальше следите, чтобы вверху страницы был выбран он.`,
-  step2:`Откройте ${out("https://console.cloud.google.com/auth/branding","Branding")} и нажмите Get started. Введите название и свою почту, в пункте Audience выберите External и закончите кнопкой Create.`,
-  step3:`Откройте ${out("https://console.cloud.google.com/auth/audience","Audience")}, в разделе Test users нажмите Add users и добавьте все адреса Gmail, которые хотите разобрать (до 100).`,
-  step4:`Откройте ${out("https://console.cloud.google.com/auth/clients","Clients")}, нажмите Create client, выберите Desktop app, нажмите Create, а затем Download JSON.`,step5:"Выберите скачанный файл здесь.",
-  jsonFile:"Файл JSON от Google",orId:"Или вставьте Client ID",save:"Сохранить",passLogin:"Войти с паролем приложения",address:"Адрес Gmail",password:"Пароль приложения",signIn:"Войти",
-  passNote:`Пароль из 16 букв создаётся на ${out("https://myaccount.google.com/apppasswords","странице паролей приложений")}. Для этого нужна ${out("https://myaccount.google.com/security","двухэтапная аутентификация")}.`,
-  reading:"Читаю почту",logout:"Выйти",tabs:"Вкладка Gmail",period:"За какой период показать письма",p30:"За последний месяц",p365:"За последний год",p1095:"За три года",pAll:"За всё время",
-  senders:"Отправители",emails:"Письма",find:"Отправитель или тема",sort:"Сортировка",byCount:"Больше писем",byUnread:"Больше непрочитанных",bySize:"Больше места",byLast:"Сначала новые",onlyBulk:"Только рассылки",
-  unsub:"Отписаться",toSpam:"В спам",toTrash:"В корзину",pickSender:"Нажмите на отправителя слева, чтобы увидеть его письма.",all:"Все",findMsg:"Найти по теме",back:"← К списку",pictures:"Показать картинки",inGmail:"Открыть в Gmail",
-  cancel:"Отмена",report:"Результат отписки",ok:"Понятно",
-  letters:n=>ruForm(n,"письмо","письма","писем"),people:n=>ruForm(n,"отправитель","отправителя","отправителей"),
-  size:b=>b<1048576?Math.max(1,Math.round(b/1024))+" КБ":(b/1048576).toFixed(b<1e7?1:0).replace(".",",")+" МБ",noDate:"без даты",noAddress:"без адреса",noSubject:"(без темы)",noName:"без названия",
-  closed:"Программа закрыта. Запустите её снова.",connecting:"Подключаюсь к Gmail…",progress:(a,b)=>`Прочитано писем: ${num(a)} из ${num(b)}`,
-  tabNames:{"":"Все вкладки",primary:"Несортированные",promotions:"Промоакции",social:"Соцсети",updates:"Оповещения",forums:"Форумы"},
-  limit:n=>[`Похоже, Gmail показывает программам только последние ${num(n)} писем, поэтому здесь не вся почта. Откройте `,"настройки пересылки и IMAP",", в пункте «Ограничения размера папки» выберите «Не ограничивать», сохраните и войдите в программу заново."],
-  pick:s=>"Выбрать: "+s,unsubSent:"отписка отправлена",bulk:"рассылка",found:n=>"Найдено: "+L.letters(n),unread:n=>num(n)+" непрочит.",nothing:"Ничего не найдено.",noMail:"За этот период писем нет.",
-  pickHint:"Отметьте ненужных",unsubDone:"Отписка отправлена",unsubAt:h=>"Отписаться на "+h,site:"сайте",searching:"Ищу ссылку для отписки…",noLink:"Ссылки для отписки нет",
-  starred:" · со звёздочкой, не удаляется",loading:"Загружаю письма…",picked:n=>"Выбрано: "+L.letters(n),readHint:"Нажмите на тему, чтобы прочитать письмо",
-  opening:"Открываю письмо…",files:f=>"Вложения: "+f+". Скачать их можно в Gmail.",empty:"В письме нет текста.",frame:"Текст письма",
-  places:{trash:{ask:n=>`Перенести ${L.letters(n)} в корзину?`,done:"В корзине: ",about:"Gmail хранит корзину 30 дней, до этого письма можно вернуть. "},
-    spam:{ask:n=>`Перенести ${L.letters(n)} в спам?`,done:"В спаме: ",about:"Gmail запомнит отправителя, и его новые письма тоже могут попадать в спам. Не делайте так с банком и сервисами, где у вас есть аккаунт. Письма из спама Gmail удаляет через 30 дней. "}},
-  moving:"Переношу письма…",failed:n=>". Не удалось перенести: "+num(n),names:(a,n)=>"Отправители: "+a+(n?` и ещё ${n}`:"")+". ",wholeSender:"Уйдут все их письма, а не только найденные. ",keepStars:n=>`Письма со звёздочкой (${num(n)}) останутся.`,
-  askUnsub:n=>`Отписаться от рассылок (${num(n)})?`,aboutUnsub:"Программа обратится к сайтам рассылок, а где нужно, отправит письмо с вашего адреса. Не отписывайтесь от незнакомых отправителей: так они узнают, что ваш адрес живой.",
-  unsubbing:"Отписываюсь, это может занять минуту…",unsubAlready:"От этих рассылок отписка уже отправлена.",unsubSentTo:(a,b)=>`Запрос отправлен: ${a} из ${b}.`,unsubSlow:" Рассылка может приходить ещё несколько дней.",
-  unsubLinks:" Где есть ссылка, откройте её и отпишитесь на сайте.",unsubNoLinks:" Где ссылки нет, поможет кнопка «В спам».",
-  needSetup:"Сначала один раз настройте вход: шаги ниже.",saved:"Готово, теперь нажмите «Войти через Google»"
-},en:{
-  locale:"en-US",title:"Gmail Cleanup",intro:"See who floods your inbox, unsubscribe, and clear out what you don't need. The app runs on this computer and talks to Google directly.",
-  google:"Sign in with Google",warn:"Google will ask you to confirm the sign-in, then access to your mail. If it warns that the app isn't verified, choose Continue: it's your own key.",
-  setup:"Set up Google sign-in (once)",setupWhy:"Google asks every app for a key. You create your own, so only you have access to your mail.",
-  step1:`${out("https://console.cloud.google.com/projectcreate","Create a project")} with any name, for example “test”. Make sure it stays selected at the top of the page in the next steps.`,
-  step2:`Open ${out("https://console.cloud.google.com/auth/branding","Branding")} and click Get started. Enter a name and your email, choose External under Audience, and finish with Create.`,
-  step3:`Open ${out("https://console.cloud.google.com/auth/audience","Audience")}. Under Test users, click Add users and add every Gmail address you want to clean (up to 100).`,
-  step4:`Open ${out("https://console.cloud.google.com/auth/clients","Clients")}, click Create client, choose Desktop app, click Create, then Download JSON.`,step5:"Choose the downloaded file here.",
-  jsonFile:"JSON file from Google",orId:"Or paste the Client ID",save:"Save",passLogin:"Sign in with an app password",address:"Gmail address",password:"App password",signIn:"Sign in",
-  passNote:`Create the 16-letter password on the ${out("https://myaccount.google.com/apppasswords","app passwords page")}. You need ${out("https://myaccount.google.com/security","2-Step Verification")} turned on.`,
-  reading:"Reading your mail",logout:"Sign out",tabs:"Gmail tab",period:"Show emails from",p30:"Last month",p365:"Last year",p1095:"Last 3 years",pAll:"All time",
-  senders:"Senders",emails:"Emails",find:"Sender or subject",sort:"Sort by",byCount:"Most emails",byUnread:"Most unread",bySize:"Most space",byLast:"Newest first",onlyBulk:"Mailing lists only",
-  unsub:"Unsubscribe",toSpam:"Spam",toTrash:"Trash",pickSender:"Click a sender on the left to see their emails.",all:"All",findMsg:"Search by subject",back:"← Back to list",pictures:"Show images",inGmail:"Open in Gmail",
-  cancel:"Cancel",report:"Unsubscribe results",ok:"Got it",
-  letters:n=>enForm(n,"email"),people:n=>enForm(n,"sender"),
-  size:b=>b<1048576?Math.max(1,Math.round(b/1024))+" KB":(b/1048576).toFixed(b<1e7?1:0)+" MB",noDate:"no date",noAddress:"no address",noSubject:"(no subject)",noName:"unnamed",
-  closed:"The app is closed. Start it again.",connecting:"Connecting to Gmail…",progress:(a,b)=>`${num(a)} of ${num(b)} emails read`,
-  tabNames:{"":"All tabs",primary:"Primary",promotions:"Promotions",social:"Social",updates:"Updates",forums:"Forums"},
-  limit:n=>[`Gmail seems to show apps only your latest ${num(n)} emails, so some mail is missing here. Open `,"Forwarding and POP/IMAP settings",", under “Folder size limits” choose “Do not limit”, save, then sign in to this app again."],
-  pick:s=>"Select: "+s,unsubSent:"unsubscribe sent",bulk:"mailing list",found:n=>"Found: "+L.letters(n),unread:n=>num(n)+" unread",nothing:"Nothing found.",noMail:"No emails in this period.",
-  pickHint:"Tick the ones you don't need",unsubDone:"Unsubscribe sent",unsubAt:h=>"Unsubscribe at "+h,site:"the website",searching:"Looking for an unsubscribe link…",noLink:"No unsubscribe link",
-  starred:" · starred, won't be deleted",loading:"Loading emails…",picked:n=>L.letters(n)+" selected",readHint:"Click a subject to read the email",
-  opening:"Opening the email…",files:f=>"Attachments: "+f+". Download them in Gmail.",empty:"This email has no text.",frame:"Email text",
-  places:{trash:{ask:n=>`Move ${L.letters(n)} to Trash?`,done:"Moved to Trash: ",about:"Gmail keeps Trash for 30 days, and you can restore emails until then. "},
-    spam:{ask:n=>`Move ${L.letters(n)} to Spam?`,done:"Moved to Spam: ",about:"Gmail will remember the sender, so their new emails may go to Spam too. Don't do this with your bank or services where you have an account. Gmail deletes spam after 30 days. "}},
-  moving:"Moving emails…",failed:n=>". Could not move: "+num(n),names:(a,n)=>"Senders: "+a+(n?` and ${n} more`:"")+". ",wholeSender:"This moves all of their emails, not just the ones found. ",keepStars:n=>`Starred emails (${num(n)}) will stay.`,
-  askUnsub:n=>`Unsubscribe from mailing lists (${num(n)})?`,aboutUnsub:"The app will contact the senders' websites and, where needed, send an email from your address. Don't unsubscribe from senders you don't know: it tells them your address is in use.",
-  unsubbing:"Unsubscribing, this can take a minute…",unsubAlready:"You have already unsubscribed from these.",unsubSentTo:(a,b)=>`Requests sent: ${a} of ${b}.`,unsubSlow:" Emails may keep coming for a few days.",
-  unsubLinks:" Where there is a link, open it and unsubscribe on the website.",unsubNoLinks:" Where there is no link, use the Spam button.",
-  needSetup:"Set up sign-in first: follow the steps below.",saved:"Done. Now click “Sign in with Google”"
-}};
+const count=(n,what)=>num(n)+" "+L.forms[what][format().form.select(n)],letters=n=>count(n,"emails"),people=n=>count(n,"senders");
+const size=b=>b<1048576?L.kb(Math.max(1,Math.round(b/1024))):L.mb(format()[b<1e7?"mb":"num"].format(b/1048576));
+// A text with {} becomes a function that puts values in their places, see texts.py.
+const write=(text,values)=>text.replace(/\{(\w*)\}/g,(_,what)=>{const x=values.shift();return what=="number"?num(x):what?count(x,what):x});
+const ready=x=>typeof x!="string"?Object.fromEntries(Object.entries(x).map(([k,v])=>[k,ready(v)])):x.includes("{")?(...values)=>write(x,values):x;
+const links=text=>text.split(/\[(.+?)\]\((.+?)\)/).map((x,i,all)=>i%3==1?el("a",{href:all[i+1],target:"_blank",rel:"noreferrer noopener"},x):i%3?"":x);
 let lang="__LANG__",L;
 function drawText(){
-  L=TEXT[lang];document.documentElement.lang=lang;document.title=L.title;
-  for(const n of document.querySelectorAll("[data-t]"))n.innerHTML=L[n.dataset.t];
+  L=ready(TEXTS[lang]);document.documentElement.lang=lang;document.title=L.title;
+  for(const n of document.querySelectorAll("[data-t]"))n.replaceChildren(...links(L[n.dataset.t]));
   for(const n of document.querySelectorAll("[data-a]"))n.ariaLabel=L[n.dataset.a];
   for(const n of document.querySelectorAll("[data-p]"))n.placeholder=n.ariaLabel=L[n.dataset.p];
   for(const n of document.querySelectorAll(".lang"))for(const b of n.children)b.ariaPressed=String(b.lang==lang)}
@@ -1564,7 +1453,7 @@ async function refresh(){
   account=s.address;$("who").textContent=account;services=s.services;show("app");drawTabs(s.tabs);drawLimit(s.limited);
   const keys=new Set(services.map(x=>x.key));
   for(const k of picked)if(!keys.has(k))picked.delete(k);
-  $("totals").textContent=L.people(services.length)+", "+L.letters(services.reduce((a,x)=>a+x.count,0));
+  $("totals").textContent=people(services.length)+", "+letters(services.reduce((a,x)=>a+x.count,0));
   drawServices();if(query())searchMessages();
   if(current&&keys.has(current))await openService(current);else{current=null;messages=[];loading=false;chosen.clear();drawMessages()}}
 
@@ -1583,8 +1472,7 @@ const view=()=>"tab="+tab+"&period="+period;
 function pickTab(id){if(id==tab)return;tab=id;drawTabs(tabCounts);picked.clear();clearList();drawMessages();refresh()}
 function drawLimit(n){
   $("limit").hidden=!n;if(!n)return;
-  const [before,link,after]=L.limit(n);
-  $("limit").replaceChildren(before,el("a",{href:"https://mail.google.com/mail/?authuser="+encodeURIComponent(account)+"#settings/fwdandpop",target:"_blank",rel:"noreferrer noopener"},link),after)}
+  $("limit").replaceChildren(...links(L.limit(n,"https://mail.google.com/mail/?authuser="+encodeURIComponent(account)+"#settings/fwdandpop")))}
 
 // Search on the left: by sender and by subject. The app searches subjects, hits = matches per sender.
 const query=()=>$("find").value.trim().toLowerCase(),named=(s,q)=>(s.name+" "+s.key).toLowerCase().includes(q);
@@ -1621,13 +1509,13 @@ function drawServices(){
     open.onclick=()=>openService(s.key,true,byMail(s)?$("find").value.trim():"");
     return el("div",{className:"row"+(s.key==current?" on":""),key:s.key},box,avatar(s),open,
       el("div",{className:"right num"},el("span",{className:"big"},num(s.count)),
-      el("span",{className:"small dim"},s.unread&&by!="size"?L.unread(s.unread):L.size(s.size))))});
+      el("span",{className:"small dim"},s.unread&&by!="size"?L.unread(s.unread):size(s.size))))});
   if(!rows.length)$("services").replaceChildren(el("div",{className:"empty"},services.length?L.nothing:L.noMail));
   drawPicked()}
 
 function pickedStats(){const l=services.filter(s=>picked.has(s.key));return{n:l.length,count:l.reduce((a,s)=>a+s.count-s.starred,0),starred:l.reduce((a,s)=>a+s.starred,0),unsub:l.reduce((a,s)=>a+(s.unsub||(s.search?1:0)),0)}}
 function drawPicked(){const p=pickedStats();$("period").disabled=busy;$("trashServices").disabled=$("spamServices").disabled=busy||!p.count;$("unsubServices").disabled=busy||!p.unsub;
-  $("pickedText").textContent=p.n?L.people(p.n)+"\n"+L.letters(p.count):L.pickHint}
+  $("pickedText").textContent=p.n?people(p.n)+"\n"+letters(p.count):L.pickHint}
 
 // Clear the old list at once, so that another sender's emails can't be ticked.
 function clearList(){messages=[];chosen.clear();reading=null;loading=true}
@@ -1658,7 +1546,7 @@ function drawMessages(){
   if(reading&&!messages.some(m=>m.uid==reading.uid))reading=null;
   for(const id of ["head","tools","foot","messages"])$(id).hidden=!s||!!reading;
   $("reader").hidden=!s||!reading;$("noService").hidden=!!s;if(!s)return;$("trashOne").disabled=busy||!!reading?.starred;
-  $("title").textContent=s.name;$("sub").textContent=L.letters(s.count)+", "+L.size(s.size);
+  $("title").textContent=s.name;$("sub").textContent=letters(s.count)+", "+size(s.size);
   $("unsub").hidden=!s.unsub&&!s.unsubscribed;$("unsub").disabled=busy||!s.unsub;$("unsub").textContent=s.unsub?L.unsub:L.unsubDone;
   $("siteUnsub").hidden=!s.link;if(s.link){$("siteUnsub").href=s.link;$("siteUnsub").title=s.link;$("siteUnsub").textContent=L.unsubAt(host(s.link))}
   $("noUnsub").textContent=finding.has(s.key)?L.searching:s.searched&&!s.link?L.noLink:"";
@@ -1722,7 +1610,7 @@ async function move(place,body,count,note=""){
   if(busy||!await confirmAsk(say.ask(count),say.about+note,place=="trash"?L.toTrash:L.toSpam))return;
   busy=true;drawPicked();drawMessages();toast(L.moving);clearTimeout(toastTimer);
   let text;
-  try{const r=await api("/api/"+place,{...body,tab,period});text=say.done+L.letters(r.moved)+(r.failed?L.failed(r.failed):"");for(const k of body.keys||[])picked.delete(k)}
+  try{const r=await api("/api/"+place,{...body,tab,period});text=say.done+letters(r.moved)+(r.failed?L.failed(r.failed):"");for(const k of body.keys||[])picked.delete(k)}
   catch(e){text=e.message}
   await refresh();busy=false;drawPicked();drawMessages();toast(text)}
 
@@ -1763,25 +1651,25 @@ $("pics").onclick=()=>showMail(true);
 $("trashOne").onclick=()=>move("trash",{uids:[reading.uid]},1);
 $("reportClose").onclick=()=>$("report").close();
 // Search may hide some of the ticked senders, so the question names them.
-const pickedNames=()=>{const l=services.filter(s=>picked.has(s.key)).map(s=>s.name);return L.names(l.slice(0,6).join(", "),Math.max(0,l.length-6))+(services.some(s=>picked.has(s.key)&&byMail(s))?L.wholeSender:"")};
+const pickedNames=()=>{const l=services.filter(s=>picked.has(s.key)).map(s=>s.name);const first=l.slice(0,6).join(", ");return (l.length>6?L.namesMore(first,l.length-6):L.names(first))+(services.some(s=>picked.has(s.key)&&byMail(s))?L.wholeSender:"")};
 const starNote=n=>n?L.keepStars(n):"";
 for(const place of ["trash","spam"])$(place+"Services").onclick=()=>{const p=pickedStats();move(place,{keys:[...picked]},p.count,pickedNames()+starNote(p.starred))};
 $("spamOne").onclick=()=>{const s=services.find(x=>x.key==current);move("spam",{keys:[current]},s.count-s.starred,starNote(s.starred))};
 $("trashMessages").onclick=()=>move("trash",{uids:[...chosen]},chosen.size);
-for(const n of document.querySelectorAll(".lang"))for(const [id,name] of [["en","English"],["ru","Русский"]]){
+for(const n of document.querySelectorAll(".lang"))for(const [id,{language:name}] of Object.entries(TEXTS)){
   const b=el("button",{type:"button",lang:id,title:name,ariaLabel:name},id.toUpperCase());b.onclick=()=>setLang(id);n.append(b)}
 drawText();refresh();
 </script></body></html>
-"""
+""".replace("__TEXTS__", json.dumps({lang: texts["page"] for lang, texts in TEXTS.items()}, ensure_ascii=False))
 
 
 def main():
     global language
     app = App()
     language = app.settings["lang"]
-    parser = ArgumentParser(description=tr("Clean mailing lists out of Gmail"))
-    parser.add_argument("--port", type=int, default=0, help=tr("page port (any free port by default)"))
-    parser.add_argument("--no-browser", action="store_true", help=tr("don't open the browser, just show the link"))
+    parser = ArgumentParser(description=tr("about"))
+    parser.add_argument("--port", type=int, default=0, help=tr("help_port"))
+    parser.add_argument("--no-browser", action="store_true", help=tr("help_no_browser"))
     args = parser.parse_args()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -1790,7 +1678,7 @@ def main():
     token = token_urlsafe(24)
     server = LocalServer(("127.0.0.1", args.port), make_handler(app, token))
     url = f"http://127.0.0.1:{server.server_port}/?t={token}"
-    print(tr("The app is open at: {}\nTo stop, close this window or press Ctrl+C.", url), flush=True)
+    print(tr("started", url), flush=True)
     if not args.no_browser:
         open_browser(url)
     try:
