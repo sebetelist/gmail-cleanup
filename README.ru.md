@@ -1,11 +1,68 @@
-# Уборка Gmail
+<div align="center">
 
-[English version](README.md)
+<img src="docs/banner.svg" alt="Уборка Gmail">
 
-Программа показывает, кто заваливает вашу почту Gmail, помогает отписаться и убрать лишнее в корзину.
-Она работает на вашем компьютере и открывается как страница в браузере. Интерфейс на английском, вверху его можно переключить на русский.
+<h3>Покажет, кто заваливает вашу почту Gmail, поможет отписаться и убрать лишнее.</h3>
 
-![Слева отправители, справа письма выбранного отправителя](docs/screenshot.png)
+<p>
+  <a href="https://github.com/sebetelist/gmail-cleanup/releases/latest"><img src="https://img.shields.io/github/v/release/sebetelist/gmail-cleanup?style=flat-square&color=0a7352&label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7" alt="релиз"></a>
+  <a href="https://github.com/sebetelist/gmail-cleanup/actions"><img src="https://img.shields.io/github/actions/workflow/status/sebetelist/gmail-cleanup/release.yml?branch=main&style=flat-square&label=%D1%82%D0%B5%D1%81%D1%82%D1%8B" alt="тесты"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
+  <img src="https://img.shields.io/badge/Gmail-EA4335?style=flat-square&logo=gmail&logoColor=white" alt="Gmail">
+  <img src="https://img.shields.io/badge/%D0%B7%D0%B0%D0%B2%D0%B8%D1%81%D0%B8%D0%BC%D0%BE%D1%81%D1%82%D0%B8-%D0%BD%D0%B5%D1%82-0a7352?style=flat-square" alt="зависимости: нет">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/sebetelist/gmail-cleanup?style=flat-square&color=0a7352&label=%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F" alt="лицензия"></a>
+</p>
+
+<p>
+  <a href="https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C_%D0%B4%D0%BB%D1%8F_Windows-0a7352?style=for-the-badge&logoColor=white&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMmg5LjUwMHY5LjUwMEgyem0xMC41MDAgMEgyMnY5LjUwMGgtOS41MDB6TTIgMTIuNTAwaDkuNTAwVjIySDJ6bTEwLjUwMCAwSDIyVjIyaC05LjUwMHoiLz48L3N2Zz4%3D" alt="Скачать для Windows" height="42"></a>
+  <a href="https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/macOS_%D0%B8_Linux-24292f?style=for-the-badge&logoColor=white&logo=apple" alt="macOS и Linux" height="42"></a>
+</p>
+
+<p>
+  <a href="README.md"><img src="https://img.shields.io/badge/English-555555?style=flat-square" alt="English"></a>
+  <a href="README.ru.md"><img src="https://img.shields.io/badge/%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-0a7352?style=flat-square" alt="Русский"></a>
+</p>
+
+</div>
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="Слева отправители, справа письма выбранного отправителя" width="900">
+</p>
+
+<p align="center">Программа работает на вашем компьютере и открывается как страница в браузере.</p>
+
+## Что умеет
+
+<table>
+<tr>
+<td width="33%" valign="top" align="center">
+<h3>📊<br>Кто пишет больше всех</h3>
+Письма по отправителям: сколько всего, сколько непрочитанных, сколько места.
+</td>
+<td width="33%" valign="top" align="center">
+<h3>✂️<br>Отписка</h3>
+В один клик, если рассылка это позволяет, иначе вы получите ссылку.
+</td>
+<td width="33%" valign="top" align="center">
+<h3>🧹<br>Безопасная уборка</h3>
+В корзину или спам, насовсем ничего не удаляется. Письма со звёздочкой остаются.
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top" align="center">
+<h3>🔎<br>Поиск</h3>
+По отправителю и теме, отбор по вкладке Gmail и периоду.
+</td>
+<td width="33%" valign="top" align="center">
+<h3>🛡️<br>Чтение без слежки</h3>
+Письма открываются в программе, картинки не грузятся, пока вы не попросите.
+</td>
+<td width="33%" valign="top" align="center">
+<h3>💻<br>Работает у вас</h3>
+Никаких серверов посередине: программа связывается с Google напрямую.
+</td>
+</tr>
+</table>
 
 ## Скачать
 
@@ -15,14 +72,6 @@
 Windows может сказать, что не знает эту программу, потому что у неё нет платной подписи. Нажмите **Подробнее**, затем **Выполнить в любом случае**. Файл собирает сам GitHub из кода в этом репозитории. Если хотите запускать сам код, скачайте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), распакуйте его и дважды щёлкните `start.bat`.
 
 Чтобы закончить, закройте окно программы.
-
-## Что умеет
-
-- Собирает письма по отправителям и показывает, сколько их, сколько непрочитанных и сколько места они занимают.
-- Ищет по отправителю и теме, отбирает письма по вкладке Gmail и периоду.
-- Открывает письма прямо в программе. Картинки не загружаются, пока вы сами не попросите.
-- Отписывает от рассылок или даёт ссылку, если отписаться можно только на сайте.
-- Переносит письма в корзину или спам. Насовсем ничего не удаляет, письма со звёздочкой не трогает.
 
 ## Вход через Google
 
@@ -62,3 +111,11 @@ Google просит у каждой программы ключ. В этом р�
 ## Лицензия
 
 [MIT](LICENSE). Проект не связан с Google. Gmail — товарный знак Google LLC.
+
+---
+
+<div align="center">
+
+Если программа помогла, поставьте ⭐
+
+</div>

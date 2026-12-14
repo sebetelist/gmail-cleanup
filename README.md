@@ -1,11 +1,68 @@
-# Gmail Cleanup
+<div align="center">
 
-[Русская версия](README.ru.md)
+<img src="docs/banner.svg" alt="Gmail Cleanup">
 
-See who floods your Gmail inbox, unsubscribe, and move what you don't need to Trash.
-The app runs on your own computer and opens as a page in your browser. The interface is in English, with a switch to Russian at the top.
+<h3>See who floods your Gmail inbox, unsubscribe, and clear out what you don't need.</h3>
 
-![Senders on the left, emails of the selected sender on the right](docs/screenshot.png)
+<p>
+  <a href="https://github.com/sebetelist/gmail-cleanup/releases/latest"><img src="https://img.shields.io/github/v/release/sebetelist/gmail-cleanup?style=flat-square&color=0a7352&label=release" alt="release"></a>
+  <a href="https://github.com/sebetelist/gmail-cleanup/actions"><img src="https://img.shields.io/github/actions/workflow/status/sebetelist/gmail-cleanup/release.yml?branch=main&style=flat-square&label=tests" alt="tests"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+"></a>
+  <img src="https://img.shields.io/badge/Gmail-EA4335?style=flat-square&logo=gmail&logoColor=white" alt="Gmail">
+  <img src="https://img.shields.io/badge/dependencies-none-0a7352?style=flat-square" alt="dependencies: none">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/sebetelist/gmail-cleanup?style=flat-square&color=0a7352&label=license" alt="license"></a>
+</p>
+
+<p>
+  <a href="https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe"><img src="https://img.shields.io/badge/Download_for_Windows-0a7352?style=for-the-badge&logoColor=white&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMmg5LjUwMHY5LjUwMEgyem0xMC41MDAgMEgyMnY5LjUwMGgtOS41MDB6TTIgMTIuNTAwaDkuNTAwVjIySDJ6bTEwLjUwMCAwSDIyVjIyaC05LjUwMHoiLz48L3N2Zz4%3D" alt="Download for Windows" height="42"></a>
+  <a href="https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/macOS_and_Linux-24292f?style=for-the-badge&logoColor=white&logo=apple" alt="macOS and Linux" height="42"></a>
+</p>
+
+<p>
+  <a href="README.md"><img src="https://img.shields.io/badge/English-0a7352?style=flat-square" alt="English"></a>
+  <a href="README.ru.md"><img src="https://img.shields.io/badge/%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-555555?style=flat-square" alt="Русский"></a>
+</p>
+
+</div>
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="Senders on the left, emails of the selected sender on the right" width="900">
+</p>
+
+<p align="center">The app runs on your own computer and opens as a page in your browser.</p>
+
+## What it does
+
+<table>
+<tr>
+<td width="33%" valign="top" align="center">
+<h3>📊<br>Who sends the most</h3>
+Emails grouped by sender: how many, how many unread, how much space.
+</td>
+<td width="33%" valign="top" align="center">
+<h3>✂️<br>Unsubscribe</h3>
+In one click where the mailing list allows it, otherwise you get the link.
+</td>
+<td width="33%" valign="top" align="center">
+<h3>🧹<br>Clean up safely</h3>
+To Trash or Spam, never deleted for good. Starred emails stay.
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top" align="center">
+<h3>🔎<br>Find anything</h3>
+Search by sender and subject, filter by Gmail tab and period.
+</td>
+<td width="33%" valign="top" align="center">
+<h3>🛡️<br>Read without tracking</h3>
+Emails open in the app, images stay blocked until you ask.
+</td>
+<td width="33%" valign="top" align="center">
+<h3>💻<br>Runs on your computer</h3>
+No server in the middle: the app talks to Google directly.
+</td>
+</tr>
+</table>
 
 ## Download
 
@@ -15,14 +72,6 @@ The app runs on your own computer and opens as a page in your browser. The inter
 Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, download [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), unpack it and double-click `start.bat`.
 
 To quit, close the program window.
-
-## What it does
-
-- Groups emails by sender and shows how many there are, how many are unread and how much space they take.
-- Searches by sender and subject, and filters by Gmail tab and period.
-- Opens emails inside the app, with images blocked until you ask for them.
-- Unsubscribes from mailing lists, or gives you the link when the website needs you to do it.
-- Moves emails to Trash or Spam. It never deletes them permanently, and starred emails stay where they are.
 
 ## Sign in with Google
 
@@ -62,3 +111,11 @@ The app uses only the Python standard library. The logic is in `gmail_cleaner.py
 ## License
 
 [MIT](LICENSE). This project is not affiliated with Google. Gmail is a trademark of Google LLC.
+
+---
+
+<div align="center">
+
+If the app helped you, give it a ⭐
+
+</div>
