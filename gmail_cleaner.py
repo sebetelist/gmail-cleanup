@@ -18,6 +18,7 @@ import sys
 import time
 from argparse import ArgumentParser
 from base64 import b64encode, urlsafe_b64decode, urlsafe_b64encode
+from codecs import lookup
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -34,7 +35,7 @@ from math import inf
 from pathlib import Path
 from secrets import token_urlsafe
 from smtplib import SMTP_SSL, SMTPException, SMTPRecipientsRefused, SMTPResponseException
-from socket import SOCK_STREAM, gaierror, getaddrinfo
+from socket import SO_REUSEADDR, SOCK_STREAM, SOL_SOCKET, gaierror, getaddrinfo
 from ssl import SSLError, create_default_context
 from threading import Event, Lock, Thread
 from urllib.error import HTTPError, URLError
@@ -56,6 +57,11 @@ SCAN_CONNECTIONS = 4  # Gmail allows up to 15
 IDLE_LIMIT = 120  # reconnect after this many idle seconds
 MOVE_BATCH = 400
 BODY_LIMIT = 4_000_000  # read only the start, to skip heavy attachments
+# Emails come from strangers, so these limits keep a hostile one from freezing the app.
+HEADER_LIMIT = 10_000  # characters of a subject or a name
+PICTURES_LIMIT = 30_000_000  # characters of inline pictures in one email
+LINKS_LIMIT = 2000  # links of one email to look through
+LETTERS_LIMIT = 20  # unsubscribe emails to one sender at a time
 
 # The list of email IDs arrives as one line, which exceeds the default limit in large mailboxes.
 imaplib._MAXLINE = 50_000_000
@@ -164,31 +170,38 @@ def decode_bytes(data, charset=None):
         if not name or name == "unknown-8bit":
             continue
         try:
+            if lookup(name).name in ("punycode", "idna"):  # not for emails, and very slow on long text
+                continue
             return data.decode(name)
         except (LookupError, UnicodeDecodeError):
             pass
     return data.decode("utf-8", "replace")
 
 
+# Characters that show text backwards: a sender could use them to disguise an address.
+TURN_TEXT = re.compile("[\u202a-\u202e\u2066-\u2069]")
+
+
 def decode_text(raw):
     """Decode a header like =?UTF-8?B?...?= and tidy up spaces."""
     if not raw:
         return ""
-    raw = decode_bytes(str(raw).encode("utf-8", "surrogateescape"))
+    raw = decode_bytes(str(raw)[:HEADER_LIMIT].encode("utf-8", "surrogateescape"))
     try:
         parts = decode_header(raw)
     except Exception:
         parts = [(raw, None)]
     text = "".join(p if isinstance(p, str) else decode_bytes(p, cs) for p, cs in parts)
-    return " ".join(text.split())
+    return " ".join(TURN_TEXT.sub("", text).split())
 
 
 def parse_sender(raw):
     name, addr = parseaddr(" ".join((raw or "").split()))
     if "@" not in addr:
-        found = re.search(r"[\w.+=-]+@[\w.-]+", raw or "")
+        found = re.search(r"(?<![\w.+=-])[\w.+=-]+@[\w.-]+", raw or "")
         addr = found.group(0) if found else ""
-    return decode_text(name), addr.lower()
+    addr = decode_bytes(addr[:HEADER_LIMIT].encode("utf-8", "surrogateescape"))
+    return decode_text(name), TURN_TEXT.sub("", addr).lower()
 
 
 def service_key(addr):
@@ -205,7 +218,7 @@ def service_key(addr):
 
 def parse_unsubscribe(raw, post):
     """Ways to unsubscribe given in the headers: a link, an email, one click."""
-    links = [re.sub(r"\s+", "", x) for x in re.findall(r"<([^>]+)>", raw or "")]
+    links = [re.sub(r"\s+", "", x) for x in re.findall(r"<([^<>]+)>", raw or "")]
 
     def first(scheme):
         return next((x for x in links if x.lower().startswith(scheme)), "")
@@ -282,7 +295,15 @@ def parse_body(raw):
         elif kind == "text/plain" and text is None:
             text = decode_bytes(data, part.get_content_charset())
     if html:
-        html = re.sub(r"cid:([^\"'\s)>]+)", lambda m: pictures.get(unquote(m.group(1)), ""), html)
+        room = PICTURES_LIMIT
+
+        def insert(match):
+            nonlocal room
+            picture = pictures.get(unquote(match.group(1)), "")
+            room -= len(picture)
+            return picture if room >= 0 else ""
+
+        html = re.sub(r"cid:([^\"'\s)>]+)", insert, html)
     return {"html": html or "", "text": text or "", "files": files}
 
 
@@ -343,11 +364,11 @@ def find_unsubscribe_link(body):
         links = [[m.group(0).rstrip(".,;:)>]"), m.start(), m.start()]
                  for m in re.finditer(r"https?://[^\s<>\"]+", text)]
     best, best_score = "", 0
-    for href, start, end in links:
+    for href, start, end in links[-LINKS_LIMIT:]:
         href = href.strip()
         if not re.match(r"https?://[^/\s]", href, re.I):
             continue
-        label = text[start:end if end is not None else start + 100]
+        label = text[start:min(end, start + 300) if end is not None else start + 100]
         around = text[max(0, start - 90):start] + " " + text[len(label) + start:len(label) + start + 60]
         vague = VAGUE_WORDS.search(label) or not body["html"]
         if LEAVE_WORDS.search(label):
@@ -709,10 +730,16 @@ def unsubscribe_mail(link, sender):
     for pair in query.split("&"):
         name, _, value = pair.partition("=")
         fields.setdefault(name.lower(), unquote(value))
+    subject, body = (" ".join(fields.get(x, "").split()) for x in ("subject", "body"))
+    # The sender wrote this text, but it goes out in the user's name. Codes are fine, letters are not.
+    if len(subject) > 1000 or len(body) > 2000 or len(f"{subject} {body}".split()) > 12:
+        return None
+    if len(body.split()) != 1 and not LEAVE_WORDS.search(f"{subject} {body}"):  # one word is a code, keep it as is
+        body = f"{body}\nunsubscribe".strip()
     letter = EmailMessage()
     letter["From"], letter["To"] = sender, target
-    letter["Subject"] = " ".join(fields.get("subject", "").split())[:1000] or "unsubscribe"
-    letter.set_content(fields.get("body", "")[:2000] or "unsubscribe")
+    letter["Subject"] = subject or "unsubscribe"
+    letter.set_content(body or "unsubscribe")
     return letter
 
 
@@ -1019,7 +1046,8 @@ class App:
                 raise UserError("This email is no longer in the list.")
             if self.reader is None:
                 self.reader = Session(login, self.uidvalidity)
-            return parse_body(self.reader.run(lambda box: box.fetch_body(uid)))
+            raw = self.reader.run(lambda box: box.fetch_body(uid))
+        return parse_body(raw)
 
     def _close_mover(self):
         if self.mover:
@@ -1109,15 +1137,17 @@ class App:
                 for message, ok in zip(quick, pool.map(lambda m: post_one_click(m["unsub"]["link"]), quick)):
                     if ok:
                         status[message["addr"]] = "done"
-            letters = {}
+            letters, written = {}, Counter()
             for message in targets:
-                if message["addr"] not in status and message["unsub"]["mail"]:
+                if (message["addr"] not in status and message["unsub"]["mail"]
+                        and written[message["key"]] < LETTERS_LIMIT):
                     try:
                         letter = unsubscribe_mail(message["unsub"]["mail"], self.address)
                     except ValueError:  # one broken header must not stop the rest
                         letter = None
                     if letter:
                         letters[message["addr"]] = letter
+                        written[message["key"]] += 1
             if letters:
                 results = send_letters(self.login, list(letters.values()))
                 status.update({addr: "mail" for addr, ok in zip(letters, results) if ok})
@@ -1158,6 +1188,17 @@ def explain(exc):
 
 # ---------- local page ----------
 
+class LocalServer(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows the default lets another program listen on the same port and receive our requests.
+    allow_reuse_address = sys.platform != "win32"
+
+    def server_bind(self):
+        if sys.platform == "win32":
+            self.socket.setsockopt(SOL_SOCKET, ~SO_REUSEADDR, 1)  # SO_EXCLUSIVEADDRUSE
+        super().server_bind()
+
+
 def make_handler(app, token):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -1169,7 +1210,8 @@ def make_handler(app, token):
             self.send_response(status)
             for name, value in (("Content-Type", content_type), ("Content-Length", str(len(body))),
                                 ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"),
-                                ("X-Content-Type-Options", "nosniff"), *extra):
+                                ("X-Content-Type-Options", "nosniff"),
+                                ("X-DNS-Prefetch-Control", "off"), *extra):
                 self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
@@ -1655,11 +1697,13 @@ function showMail(pictures){
   const doc=new DOMParser().parseFromString(mailBody.html||"<pre></pre>","text/html");
   if(!mailBody.html){const pre=doc.querySelector("pre");pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 'Segoe UI',sans-serif";
     mailBody.text.split(/(https?:\/\/[^\s<>"]+)/).forEach((t,i)=>pre.append(i%2?Object.assign(doc.createElement("a"),{href:t,textContent:t}):t))}
-  const remote=/(?:src|srcset|background)\s*=\s*["']?\s*(?:https?:)?\/\/|url\(\s*["']?\s*(?:https?:)?\/\//i.test(mailBody.html);
-  doc.querySelectorAll("script,base,meta,link,iframe,frame,object,embed").forEach(n=>n.remove());
-  doc.querySelectorAll("a,area").forEach(a=>{if(!/^\s*(https?:|mailto:)/i.test(a.getAttribute("href")||""))a.removeAttribute("href");a.target="_blank";a.rel="noreferrer noopener"});
+  const remote=/(?:(?:src|srcset|background)\s*=|url\()["'\s]*(?:https?:)?\/\//i.test(mailBody.html);
+  doc.querySelectorAll("script,base,meta,link,iframe,frame,object,embed,template").forEach(n=>n.remove());
+  doc.querySelectorAll("a,area").forEach(a=>{if(!/^\s*(https?:|mailto:)/i.test(a.getAttribute("href")||""))a.removeAttribute("href");
+    a.removeAttribute("xlink:href");a.setAttribute("target","_blank");a.setAttribute("rel","noreferrer noopener")});
   const policy=`default-src 'none'; style-src 'unsafe-inline'; img-src data:${pictures?" https:; upgrade-insecure-requests":""}`;
   doc.head.prepend(Object.assign(doc.createElement("meta"),{httpEquiv:"Content-Security-Policy",content:policy}),
+    Object.assign(doc.createElement("meta"),{httpEquiv:"x-dns-prefetch-control",content:"off"}),
     Object.assign(doc.createElement("style"),{textContent:":root{color-scheme:light}body{margin:16px;font-family:'Segoe UI',sans-serif;overflow-wrap:break-word}img{max-width:100%}"}));
   $("pics").hidden=pictures||!remote;
   // Always a new frame: changing the content of the old one sometimes leaves it blank.
@@ -1744,8 +1788,7 @@ def main():
             stream.reconfigure(encoding="utf-8", errors="replace")
 
     token = token_urlsafe(24)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(app, token))
-    server.daemon_threads = True
+    server = LocalServer(("127.0.0.1", args.port), make_handler(app, token))
     url = f"http://127.0.0.1:{server.server_port}/?t={token}"
     print(tr("The app is open at: {}\nTo stop, close this window or press Ctrl+C.", url), flush=True)
     if not args.no_browser:
