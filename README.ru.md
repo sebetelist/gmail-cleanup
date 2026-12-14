@@ -10,7 +10,7 @@
 ## Скачать
 
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). Устанавливать ничего не нужно: положите файл в отдельную папку и дважды щёлкните по нему.
-- **macOS и Linux:** [код в ZIP-архиве](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). Нужен [Python](https://www.python.org/downloads/) 3.10 или новее. Распакуйте архив и выполните в этой папке `python3 gmail_cleaner.py`.
+- **macOS и Linux:** [код в ZIP-архиве](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). Нужен [Python](https://www.python.org/downloads/) 3.10 или новее. Распакуйте архив и выполните в этой папке `python3 gmail_cleaner.py`. Если вы ставили Python для Mac с сайта python.org, сначала откройте его папку в «Программах» и дважды щёлкните `Install Certificates.command`: без этого Python не может связаться с Google.
 
 Windows может сказать, что не знает эту программу, потому что у неё нет платной подписи. Нажмите **Подробнее**, затем **Выполнить в любом случае**. Файл собирает сам GitHub из кода в этом репозитории. Если хотите запускать сам код, скачайте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), распакуйте его и дважды щёлкните `start.bat`.
 
@@ -51,7 +51,14 @@ Google просит у каждой программы ключ. В этом р�
 - Вход хранится только в памяти и пропадает, когда вы закрываете программу.
 - Рядом с программой сохраняются два файла: `google_client.json` (ваш ключ Google) и `settings.json` (язык и период). Никому не отправляйте `google_client.json`.
 - При отписке программа обращается к сайту рассылки или отправляет ей письмо с вашего адреса.
+- Чтобы забрать выданный доступ, удалите его на странице [подключений](https://myaccount.google.com/connections) аккаунта Google или удалите [пароль приложения](https://myaccount.google.com/apppasswords).
 
 ## Для разработчиков
 
-Программа использует только стандартную библиотеку Python. Логика лежит в `gmail_cleaner.py`, страница, которую вы видите в браузере, в `page.html`, а все английские и русские тексты в `texts.py`. Если отправить тег, например `v1.0.1`, GitHub сам соберёт `.exe` и опубликует релиз.
+Программа использует только стандартную библиотеку Python. Логика лежит в `gmail_cleaner.py`, страница, которую вы видите в браузере, в `page.html`, а все английские и русские тексты в `texts.py`.
+
+Тесты запускает `python -m unittest tests`. Им не нужны ни почта, ни интернет, и GitHub выполняет их на Windows, macOS и Linux после каждой отправки кода. Если отправить тег, например `v1.2.3`, GitHub ещё и опубликует релиз с файлом `.exe` и текстом из `.github/release-notes.md`.
+
+## Лицензия
+
+[MIT](LICENSE). Проект не связан с Google. Gmail — товарный знак Google LLC.

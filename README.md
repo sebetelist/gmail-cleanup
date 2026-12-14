@@ -10,7 +10,7 @@ The app runs on your own computer and opens as a page in your browser. The inter
 ## Download
 
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). There is nothing to install: put it in its own folder and double-click it.
-- **macOS and Linux:** [the code as a ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). You need [Python](https://www.python.org/downloads/) 3.10 or newer. Unpack it and run `python3 gmail_cleaner.py` in that folder.
+- **macOS and Linux:** [the code as a ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). You need [Python](https://www.python.org/downloads/) 3.10 or newer. Unpack it and run `python3 gmail_cleaner.py` in that folder. If you got Python for Mac from python.org, first open its folder in Applications and double-click `Install Certificates.command`: without it Python can't connect to Google.
 
 Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, download [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), unpack it and double-click `start.bat`.
 
@@ -51,7 +51,14 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 - Your sign-in is kept in memory only and is gone when you close the app.
 - Two files are saved next to the app: `google_client.json` (your Google key) and `settings.json` (language and period). Don't share `google_client.json`.
 - When you unsubscribe, the app contacts the sender's website or sends them an email from your address.
+- To take back the access you gave, remove it on the [connections page](https://myaccount.google.com/connections) of your Google account, or delete the [app password](https://myaccount.google.com/apppasswords).
 
 ## For developers
 
-The app uses only the Python standard library. The logic is in `gmail_cleaner.py`, the page you see in the browser is in `page.html`, and all English and Russian texts are in `texts.py`. Pushing a tag such as `v1.0.1` makes GitHub build the `.exe` and publish a release.
+The app uses only the Python standard library. The logic is in `gmail_cleaner.py`, the page you see in the browser is in `page.html`, and all English and Russian texts are in `texts.py`.
+
+`python -m unittest tests` runs the tests. They need neither a mailbox nor the internet, and GitHub runs them on Windows, macOS and Linux after every push. If you push a tag such as `v1.2.3`, GitHub also publishes a release with the `.exe` and the text from `.github/release-notes.md`.
+
+## License
+
+[MIT](LICENSE). This project is not affiliated with Google. Gmail is a trademark of Google LLC.
