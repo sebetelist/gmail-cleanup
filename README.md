@@ -5,6 +5,17 @@
 See who floods your Gmail inbox, unsubscribe, and move what you don't need to Trash.
 The app runs on your own computer and opens as a page in your browser. The interface is in English, with a switch to Russian at the top.
 
+![Senders on the left, emails of the selected sender on the right](docs/screenshot.png)
+
+## Download
+
+- **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). There is nothing to install: put it in its own folder and double-click it.
+- **macOS and Linux:** [gmail_cleaner.py](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/gmail_cleaner.py). You need [Python](https://www.python.org/downloads/) 3.10 or newer. Run `python3 gmail_cleaner.py`.
+
+Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, download the repository and double-click `start.bat`.
+
+To quit, close the program window.
+
 ## What it does
 
 - Groups emails by sender and shows how many there are, how many are unread and how much space they take.
@@ -12,15 +23,6 @@ The app runs on your own computer and opens as a page in your browser. The inter
 - Opens emails inside the app, with images blocked until you ask for them.
 - Unsubscribes from mailing lists, or gives you the link when the website needs you to do it.
 - Moves emails to Trash or Spam. It never deletes them permanently, and starred emails stay where they are.
-
-## Run it
-
-You need [Python](https://www.python.org/downloads/) 3.10 or newer. There is nothing else to install.
-
-- **Windows:** double-click `start.bat`.
-- **macOS and Linux:** run `python3 gmail_cleaner.py`.
-
-To quit, close the terminal window.
 
 ## Sign in with Google
 
@@ -47,5 +49,9 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 
 - The app talks to Google directly. There is no other server.
 - Your sign-in is kept in memory only and is gone when you close the app.
-- Two files are saved next to the app: `google_client.json` (your Google key) and `settings.json` (language and period). Git ignores both. Don't share `google_client.json`.
+- Two files are saved next to the app: `google_client.json` (your Google key) and `settings.json` (language and period). Don't share `google_client.json`.
 - When you unsubscribe, the app contacts the sender's website or sends them an email from your address.
+
+## For developers
+
+The whole app is one file, `gmail_cleaner.py`, and uses only the Python standard library. Pushing a tag such as `v1.0.1` makes GitHub build the `.exe` and publish a release.

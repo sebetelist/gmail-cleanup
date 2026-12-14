@@ -8,3 +8,9 @@
 __pycache__/
 *.pyc
 *.log
+
+# Packed app
+build/
+dist/
+*.spec
+*.exe

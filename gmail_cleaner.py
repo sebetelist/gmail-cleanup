@@ -1,65 +1,66 @@
-"""Уборка Gmail: показывает, какие сервисы вам пишут, и переносит лишнее в корзину.
+"""Gmail Cleanup: see who writes to you, unsubscribe, and move the rest to Trash.
 
-Запуск:  python gmail_cleaner.py
-Нужен только Python 3.10+, сторонние библиотеки не используются.
+Run:  python gmail_cleaner.py
+Needs only Python 3.10+, no third-party packages.
 
-Программа открывает страницу в браузере, но работает только на этом компьютере:
-вход через Google или пароль приложения хранится в памяти до закрытия окна и
-отправляется только в Google. На диск сохраняются google_client.json с вашим ключом для
-кнопки «Войти через Google» (самого доступа к почте в нём нет) и settings.json с языком и периодом.
-Письма никогда не удаляются насовсем, они переносятся в корзину Gmail.
-При отписке программа обращается к сайту рассылки или отправляет ей письмо с вашего адреса.
+The app opens a page in the browser but runs on this computer only. The Google sign-in or
+app password stays in memory until the app closes and is sent to Google only. Two files are
+saved next to the app: google_client.json with your key for the "Sign in with Google" button
+(it gives no access to mail by itself) and settings.json with the language and period.
+Emails are never deleted permanently, they are moved to Trash.
+When unsubscribing, the app contacts the sender's website or sends them an email from your address.
 """
 
-import argparse
-import base64
-import email
-import email.utils
-import hashlib
-import hmac
 import imaplib
-import ipaddress
 import json
-import math
 import re
-import secrets
-import smtplib
-import socket
-import ssl
 import sys
-import threading
 import time
-import urllib.error
-import urllib.request
-import webbrowser
+from argparse import ArgumentParser
+from base64 import b64encode, urlsafe_b64decode, urlsafe_b64encode
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from email import message_from_bytes
 from email.header import decode_header
 from email.message import EmailMessage
+from email.utils import parseaddr, parsedate_to_datetime
+from hashlib import sha256
+from hmac import compare_digest
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import ip_address
+from math import inf
 from pathlib import Path
+from secrets import token_urlsafe
+from smtplib import SMTP_SSL, SMTPException, SMTPRecipientsRefused, SMTPResponseException
+from socket import SOCK_STREAM, gaierror, getaddrinfo
+from ssl import SSLError, create_default_context
+from threading import Event, Lock, Thread
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from webbrowser import open as open_browser
 
 IMAP_HOST = "imap.gmail.com"
 SMTP_HOST = "smtp.gmail.com"
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GMAIL_SCOPE = "https://mail.google.com/"
-CLIENT_FILE = Path(__file__).with_name("google_client.json")
-SETTINGS_FILE = Path(__file__).with_name("settings.json")  # язык и период
-RETRY_PAUSES = (0.3, 2)  # сколько секунд ждать перед повтором, если Gmail дал сбой
+HERE = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent  # frozen: packed as .exe
+CLIENT_FILE = HERE / "google_client.json"
+SETTINGS_FILE = HERE / "settings.json"  # language and period
+RETRY_PAUSES = (0.3, 2)  # seconds to wait before each retry
 FETCH_BATCH = 400
-SCAN_CONNECTIONS = 4  # во сколько подключений читать почту, Gmail разрешает до 15
-IDLE_LIMIT = 120  # через сколько секунд простоя подключаться заново
+SCAN_CONNECTIONS = 4  # Gmail allows up to 15
+IDLE_LIMIT = 120  # reconnect after this many idle seconds
 MOVE_BATCH = 400
-BODY_LIMIT = 4_000_000  # читаем начало письма, чтобы не скачивать тяжёлые вложения
+BODY_LIMIT = 4_000_000  # read only the start, to skip heavy attachments
 
-# Список номеров писем приходит одной строкой, у больших ящиков она длиннее стандартного лимита.
+# The list of email IDs arrives as one line, which exceeds the default limit in large mailboxes.
 imaplib._MAXLINE = 50_000_000
 
-# На этих доменах пишут обычные люди, поэтому группируем по адресу, а не по домену.
+# People write from these domains, so emails are grouped by address rather than by domain.
 PERSONAL_DOMAINS = {
     "gmail.com", "googlemail.com", "yandex.ru", "ya.ru", "yandex.com", "yandex.by", "yandex.kz",
     "mail.ru", "bk.ru", "list.ru", "inbox.ru", "internet.ru", "rambler.ru", "ukr.net", "i.ua",
@@ -68,73 +69,78 @@ PERSONAL_DOMAINS = {
 }
 SECOND_LEVEL = {"co", "com", "net", "org", "gov", "edu", "ac", "msk", "spb", "in", "kiev", "gob"}
 
-PERIODS = {"": None, "30": 30, "365": 365, "1095": 1095}  # сколько дней назад смотреть
+PERIODS = {"": None, "30": 30, "365": 365, "1095": 1095}  # how many days to look back
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-TABS = ("promotions", "social", "updates", "forums")  # вкладки Gmail, остальное - "primary"
-FOLDER_LIMITS = (1000, 2000, 5000, 10000)  # варианты ограничения в настройках Gmail
+TABS = ("promotions", "social", "updates", "forums")  # Gmail tabs, the rest is "primary"
+FOLDER_LIMITS = (1000, 2000, 5000, 10000)  # the limits offered in Gmail settings
 
 
-NO_ADDRESS = "?"  # ключ для писем, где не указан отправитель
+NO_ADDRESS = "?"  # key for emails without a sender
 
-language = "en"  # язык интерфейса: "ru" или "en"
-ENGLISH = {
-    "Введите адрес почты и пароль приложения.": "Enter your email address and app password.",
-    "В адресе или пароле есть нелатинские символы. Проверьте раскладку.":
-        "The address or password contains non-Latin characters. Check your keyboard layout.",
-    "Gmail не принял вход. Нужен именно 16-значный пароль приложения, а не обычный пароль от почты. Ответ Gmail: {}":
-        "Gmail rejected the sign-in. You need a 16-character app password, not your regular password. Gmail said: {}",
-    "Google не дал доступ к почте. Войдите ещё раз и разрешите доступ к Gmail.":
-        "Google did not grant access to your mail. Sign in again and allow access to Gmail.",
-    "Google не сообщил адрес почты. Попробуйте войти ещё раз.": "Google did not share your email address. Try signing in again.",
-    "Gmail не принял вход через Google. Ответ Gmail: {}": "Gmail rejected the Google sign-in. Gmail said: {}",
-    "Вход через Google устарел. Войдите ещё раз.": "Your Google sign-in has expired. Sign in again.",
-    "Google не узнал программу. Проверьте Client ID и Client secret в настройке входа.":
-        "Google did not recognize the app. Check the Client ID and Client secret in the sign-in setup.",
-    "Google вернул ошибку: {}": "Google returned an error: {}",
-    "Нет связи с Google. Проверьте интернет или VPN и попробуйте снова.":
-        "Can't reach Google. Check your internet connection or VPN and try again.",
-    "Это не тот файл. Нужен JSON, скачанный из Google Cloud.": "That's not the right file. Choose the JSON downloaded from Google Cloud.",
-    "Этот клиент создан для сайта. Создайте новый с типом Desktop app.":
-        "This client was created for a website. Create a new one with the type Desktop app.",
-    "Client ID должен заканчиваться на .apps.googleusercontent.com": "The Client ID must end with .apps.googleusercontent.com",
-    "Не видно папок «Вся почта» и «Корзина». В Gmail откройте Настройки → Ярлыки и включите для них «Показывать в IMAP».":
-        "Can't see the All Mail and Trash folders. In Gmail, open Settings → Labels and turn on \"Show in IMAP\" for both.",
-    "Gmail вернул ошибку: {}": "Gmail returned an error: {}",
-    "Этого письма уже нет в почте.": "This email is no longer in your mailbox.",
-    "Не видно папки «Спам». В Gmail откройте Настройки → Ярлыки и включите для неё «Показывать в IMAP».":
-        "Can't see the Spam folder. In Gmail, open Settings → Labels and turn on \"Show in IMAP\" for it.",
-    "Gmail поменял нумерацию писем. Выйдите и войдите снова.": "Gmail has renumbered your emails. Sign out and sign in again.",
-    "Сначала настройте вход через Google.": "Set up Google sign-in first.",
-    "Неизвестный период.": "Unknown period.",
-    "Вход через Google отменён.": "Google sign-in was cancelled.",
-    "Google не выполнил вход: {}": "Google did not complete the sign-in: {}",
-    "Проверка уже идёт.": "Your mail is already being read.",
-    "Этого письма уже нет в списке.": "This email is no longer in the list.",
-    "Сначала дождитесь конца проверки.": "Wait until your mail has been read.",
-    "Gmail не перенёс письма. Попробуйте ещё раз чуть позже.": "Gmail did not move the emails. Try again in a moment.",
-    "Нет связи с Gmail. Проверьте интернет, VPN или антивирус и попробуйте снова.":
-        "Can't reach Gmail. Check your internet connection, VPN or antivirus and try again.",
-    "Что-то пошло не так: {}": "Something went wrong: {}",
-    "Откройте страницу по ссылке из окна программы.": "Open the page using the link in the program window.",
-    "Не найдено": "Not found",
-    "сбой, пробую ещё раз: {}": "failed, trying again: {}",
-    "Страница программы: {}\nЧтобы закончить, закройте это окно или нажмите Ctrl+C.":
-        "The app is open at: {}\nTo stop, close this window or press Ctrl+C.",
-    "порт страницы (по умолчанию любой свободный)": "page port (any free port by default)",
-    "не открывать браузер, только показать ссылку": "don't open the browser, just show the link",
-    "Уборка Gmail от рассылок": "Clean mailing lists out of Gmail",
+language = "en"  # interface language: "en" or "ru"
+RUSSIAN = {
+    "Enter your email address and app password.": "Введите адрес почты и пароль приложения.",
+    "The address or password contains non-Latin characters. Check your keyboard layout.":
+        "В адресе или пароле есть нелатинские символы. Проверьте раскладку.",
+    "Gmail rejected the sign-in. You need a 16-character app password, not your regular password. Gmail said: {}":
+        "Gmail не принял вход. Нужен именно 16-значный пароль приложения, а не обычный пароль от почты. Ответ Gmail: {}",
+    "Google did not grant access to your mail. Sign in again and allow access to Gmail.":
+        "Google не дал доступ к почте. Войдите ещё раз и разрешите доступ к Gmail.",
+    "Google did not share your email address. Try signing in again.":
+        "Google не сообщил адрес почты. Попробуйте войти ещё раз.",
+    "Gmail rejected the Google sign-in. Gmail said: {}": "Gmail не принял вход через Google. Ответ Gmail: {}",
+    "Your Google sign-in has expired. Sign in again.": "Вход через Google устарел. Войдите ещё раз.",
+    "Google did not recognize the app. Check the Client ID and Client secret in the sign-in setup.":
+        "Google не узнал программу. Проверьте Client ID и Client secret в настройке входа.",
+    "Google returned an error: {}": "Google вернул ошибку: {}",
+    "Can't reach Google. Check your internet connection or VPN and try again.":
+        "Нет связи с Google. Проверьте интернет или VPN и попробуйте снова.",
+    "That's not the right file. Choose the JSON downloaded from Google Cloud.":
+        "Это не тот файл. Нужен JSON, скачанный из Google Cloud.",
+    "This client was created for a website. Create a new one with the type Desktop app.":
+        "Этот клиент создан для сайта. Создайте новый с типом Desktop app.",
+    "The Client ID must end with .apps.googleusercontent.com":
+        "Client ID должен заканчиваться на .apps.googleusercontent.com",
+    "Can't see the All Mail and Trash folders. In Gmail, open Settings → Labels and turn on \"Show in IMAP\" for both.":
+        "Не видно папок «Вся почта» и «Корзина». В Gmail откройте Настройки → Ярлыки и включите для них «Показывать в IMAP».",
+    "Gmail returned an error: {}": "Gmail вернул ошибку: {}",
+    "This email is no longer in your mailbox.": "Этого письма уже нет в почте.",
+    "Can't see the Spam folder. In Gmail, open Settings → Labels and turn on \"Show in IMAP\" for it.":
+        "Не видно папки «Спам». В Gmail откройте Настройки → Ярлыки и включите для неё «Показывать в IMAP».",
+    "Gmail has renumbered your emails. Sign out and sign in again.":
+        "Gmail поменял нумерацию писем. Выйдите и войдите снова.",
+    "Set up Google sign-in first.": "Сначала настройте вход через Google.",
+    "Unknown period.": "Неизвестный период.",
+    "Google sign-in was cancelled.": "Вход через Google отменён.",
+    "Google did not complete the sign-in: {}": "Google не выполнил вход: {}",
+    "Your mail is already being read.": "Проверка уже идёт.",
+    "This email is no longer in the list.": "Этого письма уже нет в списке.",
+    "Wait until your mail has been read.": "Сначала дождитесь конца проверки.",
+    "Gmail did not move the emails. Try again in a moment.":
+        "Gmail не перенёс письма. Попробуйте ещё раз чуть позже.",
+    "Can't reach Gmail. Check your internet connection, VPN or antivirus and try again.":
+        "Нет связи с Gmail. Проверьте интернет, VPN или антивирус и попробуйте снова.",
+    "Something went wrong: {}": "Что-то пошло не так: {}",
+    "Open the page using the link in the program window.": "Откройте страницу по ссылке из окна программы.",
+    "Not found": "Не найдено",
+    "failed, trying again: {}": "сбой, пробую ещё раз: {}",
+    "The app is open at: {}\nTo stop, close this window or press Ctrl+C.":
+        "Страница программы: {}\nЧтобы закончить, закройте это окно или нажмите Ctrl+C.",
+    "page port (any free port by default)": "порт страницы (по умолчанию любой свободный)",
+    "don't open the browser, just show the link": "не открывать браузер, только показать ссылку",
+    "Clean mailing lists out of Gmail": "Уборка Gmail от рассылок",
 }
 
 
 def tr(text, *details):
-    """Текст на выбранном языке. Подробности подставляются вместо {}."""
-    if language == "en":
-        text = ENGLISH.get(text, text)
+    """Text in the chosen language. Details replace {}."""
+    if language == "ru":
+        text = RUSSIAN.get(text, text)
     return text.format(*details) if details else text
 
 
 class UserError(Exception):
-    """Ошибка с понятным текстом для пользователя. Язык выбирается, когда текст показывают."""
+    """An error to show to the user. Its language is chosen when the text is shown."""
 
     def __init__(self, text, *details):
         super().__init__(text, *details)
@@ -145,13 +151,13 @@ class UserError(Exception):
 
 
 class GmailError(UserError):
-    """Отказ Google, который часто проходит сам, если повторить запрос."""
+    """A Google failure that often goes away when the request is repeated."""
 
 
-TEMPORARY = (GmailError, imaplib.IMAP4.abort, OSError)  # abort - Gmail оборвал подключение
+TEMPORARY = (GmailError, imaplib.IMAP4.abort, OSError)  # abort: Gmail dropped the connection
 
 
-# ---------- разбор писем ----------
+# ---------- parsing emails ----------
 
 def decode_bytes(data, charset=None):
     for name in (charset, "utf-8", "cp1251"):
@@ -165,7 +171,7 @@ def decode_bytes(data, charset=None):
 
 
 def decode_text(raw):
-    """Расшифровывает заголовок вида =?UTF-8?B?...?= и чистит пробелы."""
+    """Decode a header like =?UTF-8?B?...?= and tidy up spaces."""
     if not raw:
         return ""
     raw = decode_bytes(str(raw).encode("utf-8", "surrogateescape"))
@@ -178,7 +184,7 @@ def decode_text(raw):
 
 
 def parse_sender(raw):
-    name, addr = email.utils.parseaddr(" ".join((raw or "").split()))
+    name, addr = parseaddr(" ".join((raw or "").split()))
     if "@" not in addr:
         found = re.search(r"[\w.+=-]+@[\w.-]+", raw or "")
         addr = found.group(0) if found else ""
@@ -186,7 +192,7 @@ def parse_sender(raw):
 
 
 def service_key(addr):
-    """news@mail.example.com -> example.com, но test@gmail.com -> test@gmail.com."""
+    """news@mail.example.com -> example.com, but test@gmail.com -> test@gmail.com."""
     if "@" not in addr:
         return NO_ADDRESS
     domain = addr.rsplit("@", 1)[1].strip(".")
@@ -198,7 +204,7 @@ def service_key(addr):
 
 
 def parse_unsubscribe(raw, post):
-    """Способы отписки из заголовков письма: ссылка, письмо и отписка в один клик."""
+    """Ways to unsubscribe given in the headers: a link, an email, one click."""
     links = [re.sub(r"\s+", "", x) for x in re.findall(r"<([^>]+)>", raw or "")]
 
     def first(scheme):
@@ -208,14 +214,14 @@ def parse_unsubscribe(raw, post):
     return {
         "link": secure or first("http://"),
         "mail": first("mailto:"),
-        # Отписка в один клик (RFC 8058): сервис сам обещает, что хватит одного запроса.
+        # One-click unsubscribe (RFC 8058): the sender promises that one request is enough.
         "oneclick": bool(secure) and "one-click" in (post or "").lower(),
     }
 
 
 def parse_date(raw):
     try:
-        value = email.utils.parsedate_to_datetime(str(raw))
+        value = parsedate_to_datetime(str(raw))
         if value.tzinfo is None:
             value = value.replace(tzinfo=timezone.utc)
         return int(value.timestamp())
@@ -224,7 +230,7 @@ def parse_date(raw):
 
 
 def parse_message(meta, header_bytes):
-    """meta - служебная часть ответа IMAP, header_bytes - сами заголовки письма."""
+    """meta is the IMAP part of the response, header_bytes are the email headers."""
     uid = re.search(rb"\bUID (\d+)", meta)
     if not uid:
         return None
@@ -232,10 +238,10 @@ def parse_message(meta, header_bytes):
     size = re.search(rb"RFC822\.SIZE (\d+)", meta)
     flags = re.search(rb"FLAGS \(([^)]*)\)", meta)
     flags = flags.group(1).lower() if flags else b""
-    got = re.search(rb'INTERNALDATE "[^"]+"', meta)  # когда письмо пришло, дату в самом письме можно подделать
+    got = re.search(rb'INTERNALDATE "[^"]+"', meta)  # arrival time: the date in the email itself can be faked
     got = got and imaplib.Internaldate2tuple(got.group(0))
     got = int(time.mktime(got)) if got else 0
-    raw = {k.lower(): v for k, v in email.message_from_bytes(header_bytes).raw_items()}
+    raw = {k.lower(): v for k, v in message_from_bytes(header_bytes).raw_items()}
     name, addr = parse_sender(raw.get("from"))
     return {
         "uid": int(uid.group(1)),
@@ -254,10 +260,10 @@ def parse_message(meta, header_bytes):
 
 
 def parse_body(raw):
-    """Достаёт из письма текст для показа, встроенные картинки и названия вложений."""
+    """Get the text to show, the inline pictures and the attachment names."""
     html = text = None
     pictures, files = {}, []
-    for part in email.message_from_bytes(raw).walk():
+    for part in message_from_bytes(raw).walk():
         if part.is_multipart():
             continue
         kind = part.get_content_type()
@@ -268,7 +274,7 @@ def parse_body(raw):
         data = part.get_payload(decode=True) or b""
         cid = str(part.get("Content-ID") or "").strip(" <>\r\n\t")
         if cid and kind in ("image/png", "image/jpeg", "image/gif", "image/webp"):
-            pictures[cid] = f"data:{kind};base64,{base64.b64encode(data).decode()}"
+            pictures[cid] = f"data:{kind};base64,{b64encode(data).decode()}"
         elif filename or part.get_content_disposition() == "attachment":
             files.append(filename or "?")
         elif kind == "text/html" and html is None:
@@ -280,7 +286,7 @@ def parse_body(raw):
     return {"html": html or "", "text": text or "", "files": files}
 
 
-# Слова, по которым узнаём ссылку отписки в тексте письма.
+# Words that give away an unsubscribe link in several languages.
 LEAVE_WORDS = re.compile(
     r"отпис(?!к[аи] отправ)|отказаться от|отменить подписку|не получать|відпис|unsubscri|opt[ -]?out|"
     r"stop receiving|abmelden|abbestellen|désabonn|désinscri|darse de baja|cancelar (la )?suscripci", re.I)
@@ -293,7 +299,7 @@ VAGUE_WORDS = re.compile(r"здесь|тут|сюда|ссылк|нажмите|
 
 
 class LinkCollector(HTMLParser):
-    """Собирает текст письма и положение каждой ссылки в нём."""
+    """Collect the text of an email and the position of every link in it."""
 
     def __init__(self):
         super().__init__()
@@ -326,14 +332,14 @@ class LinkCollector(HTMLParser):
 
 
 def find_unsubscribe_link(body):
-    """Ищет ссылку отписки в тексте письма. Только находит: открывает её сам пользователь."""
+    """Find an unsubscribe link in the email text. Only finds it: the user decides to open it."""
     if body["html"]:
         page = LinkCollector()
         page.feed(body["html"])
         text, links = "".join(page.parts), page.links
     else:
         text = re.sub(r"\s+", " ", body["text"])
-        # В простом тексте у ссылки нет подписи, поэтому считаем подписью слова вокруг неё.
+        # Links in plain text have no label, so the words around them are used.
         links = [[m.group(0).rstrip(".,;:)>]"), m.start(), m.start()]
                  for m in re.finditer(r"https?://[^\s<>\"]+", text)]
     best, best_score = "", 0
@@ -354,43 +360,43 @@ def find_unsubscribe_link(body):
             score = 1
         else:
             continue
-        if score >= best_score:  # при равенстве берём нижнюю: отписка обычно в конце письма
+        if score >= best_score:  # on a tie the lower one wins: it is usually at the end
             best, best_score = href, score
     return best
 
 
-# ---------- вход ----------
+# ---------- sign-in ----------
 
 class PasswordLogin:
-    """Вход по паролю приложения."""
+    """Sign-in with an app password."""
 
     def __init__(self, address, password):
         self.address, self.password = address.strip(), "".join(password.split())
         if "@" not in self.address or not self.password:
-            raise UserError("Введите адрес почты и пароль приложения.")
+            raise UserError("Enter your email address and app password.")
 
     def imap(self, conn):
         try:
             conn.login(self.address, self.password)
         except UnicodeEncodeError:
-            raise UserError("В адресе или пароле есть нелатинские символы. Проверьте раскладку.")
+            raise UserError("The address or password contains non-Latin characters. Check your keyboard layout.")
         except imaplib.IMAP4.abort:
-            raise  # это обрыв связи, а не неверный пароль
+            raise  # a dropped connection, not a wrong password
         except imaplib.IMAP4.error as exc:
-            raise UserError("Gmail не принял вход. Нужен именно 16-значный пароль приложения, а не обычный "
-                            "пароль от почты. Ответ Gmail: {}", server_text(exc))
+            raise UserError("Gmail rejected the sign-in. You need a 16-character app password, not your regular "
+                            "password. Gmail said: {}", server_text(exc))
 
     def smtp(self, conn):
         conn.login(self.address, self.password)
 
 
 class GoogleLogin:
-    """Вход через Google (OAuth 2.0): пароль программа не видит, только временный ключ."""
+    """Sign-in with Google (OAuth 2.0): the app gets a temporary key and never sees the password."""
 
     def __init__(self, client, answer, address):
         if GMAIL_SCOPE not in answer.get("scope", "").split():
-            raise UserError("Google не дал доступ к почте. Войдите ещё раз и разрешите доступ к Gmail.")
-        self.client, self.lock, self.address = client, threading.Lock(), address
+            raise UserError("Google did not grant access to your mail. Sign in again and allow access to Gmail.")
+        self.client, self.lock, self.address = client, Lock(), address
         self.refresh = answer.get("refresh_token", "")
         self._remember(answer)
 
@@ -408,14 +414,14 @@ class GoogleLogin:
     def imap(self, conn):
         auth = self._auth_string().encode()
         try:
-            # Если сервер прислал описание ошибки, протокол требует ответить пустой строкой.
+            # When the server sends error details, the protocol expects an empty reply.
             conn.authenticate("XOAUTH2", lambda challenge: b"" if challenge else auth)
         except imaplib.IMAP4.abort:
             raise
         except imaplib.IMAP4.error as exc:
             if self.refresh:
-                self.expires = 0  # при повторе возьмём новый ключ
-            raise GmailError("Gmail не принял вход через Google. Ответ Gmail: {}", server_text(exc))
+                self.expires = 0  # get a new key on the next try
+            raise GmailError("Gmail rejected the Google sign-in. Gmail said: {}", server_text(exc))
 
     def smtp(self, conn):
         auth = self._auth_string()
@@ -424,36 +430,37 @@ class GoogleLogin:
 
 
 def read_account(id_token):
-    """Адрес почты и номер аккаунта из ответа Google."""
-    # Ответ пришёл напрямую от Google по HTTPS, поэтому отдельно проверять подпись не нужно.
+    """Email address and account number from Google's response."""
+    # It came straight from Google over HTTPS, so the signature needs no separate check.
     try:
         payload = id_token.split(".")[1]
-        account = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        account = json.loads(urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
         return account["email"], account.get("sub") or account["email"]
     except (IndexError, KeyError, ValueError):
-        raise UserError("Google не сообщил адрес почты. Попробуйте войти ещё раз.")
+        raise UserError("Google did not share your email address. Try signing in again.")
 
 
 def ask_google(fields):
-    """Запрос к Google за ключом доступа."""
-    request = urllib.request.Request(GOOGLE_TOKEN_URL, urlencode(fields).encode())
+    """Ask Google for an access key."""
+    request = Request(GOOGLE_TOKEN_URL, urlencode(fields).encode())
     try:
-        with urllib.request.urlopen(request, timeout=30) as answer:
+        with urlopen(request, timeout=30) as answer:
             return json.load(answer)
-    except urllib.error.HTTPError as exc:
+    except HTTPError as exc:
         try:
             details = json.load(exc)
         except ValueError:
             details = {}
         code = details.get("error", "")
         if code == "invalid_grant":
-            raise UserError("Вход через Google устарел. Войдите ещё раз.")
+            raise UserError("Your Google sign-in has expired. Sign in again.")
         if code in ("invalid_client", "unauthorized_client") or "client_secret" in details.get("error_description", ""):
-            raise UserError("Google не узнал программу. Проверьте Client ID и Client secret в настройке входа.")
+            raise UserError("Google did not recognize the app. Check the Client ID and Client secret in the sign-in "
+                            "setup.")
         kind = GmailError if exc.code >= 500 else UserError
-        raise kind("Google вернул ошибку: {}", details.get("error_description") or code or exc.code)
-    except urllib.error.URLError:
-        raise GmailError("Нет связи с Google. Проверьте интернет или VPN и попробуйте снова.")
+        raise kind("Google returned an error: {}", details.get("error_description") or code or exc.code)
+    except URLError:
+        raise GmailError("Can't reach Google. Check your internet connection or VPN and try again.")
 
 
 def load_client():
@@ -464,16 +471,16 @@ def load_client():
 
 
 def check_client(data):
-    """Принимает файл из Google Cloud целиком или просто пару Client ID и Client secret."""
+    """Accept the whole file from Google Cloud or just a Client ID and Client secret."""
     if not isinstance(data, dict):
-        raise UserError("Это не тот файл. Нужен JSON, скачанный из Google Cloud.")
+        raise UserError("That's not the right file. Choose the JSON downloaded from Google Cloud.")
     if "web" in data:
-        raise UserError("Этот клиент создан для сайта. Создайте новый с типом Desktop app.")
+        raise UserError("This client was created for a website. Create a new one with the type Desktop app.")
     data = data.get("installed", data)
     client_id = str(data.get("client_id") or "").strip()
     secret = str(data.get("client_secret") or "").strip()
     if not re.fullmatch(r"[\w-]+\.apps\.googleusercontent\.com", client_id, re.ASCII):
-        raise UserError("Client ID должен заканчиваться на .apps.googleusercontent.com")
+        raise UserError("The Client ID must end with .apps.googleusercontent.com")
     return {"client_id": client_id, **({"client_secret": secret} if secret else {})}
 
 
@@ -502,11 +509,12 @@ def uid_set(uids):
 
 
 def open_connection():
-    return imaplib.IMAP4_SSL(IMAP_HOST, timeout=60)
+    # imaplib and smtplib don't check who is on the other end unless they get this context.
+    return imaplib.IMAP4_SSL(IMAP_HOST, ssl_context=create_default_context(), timeout=60)
 
 
 class Gmail:
-    """Одно подключение к ящику с открытой папкой «Вся почта»."""
+    """One connection to the mailbox with the All Mail folder open."""
 
     def __init__(self, login, readonly=True):
         self.conn = open_connection()
@@ -515,8 +523,8 @@ class Gmail:
             folders = self._folders()
             self.folders = {"trash": folders.get("\\trash"), "spam": folders.get("\\junk")}
             if "\\all" not in folders or not self.folders["trash"]:
-                raise UserError("Не видно папок «Вся почта» и «Корзина». В Gmail откройте Настройки → "
-                                "Ярлыки и включите для них «Показывать в IMAP».")
+                raise UserError("Can't see the All Mail and Trash folders. In Gmail, open Settings → Labels and turn "
+                                "on \"Show in IMAP\" for both.")
             self.count = int(self._ok(self.conn.select(folders["\\all"], readonly=readonly))[0] or 0)
             self.uidvalidity = self.conn.response("UIDVALIDITY")[1]
         except BaseException:
@@ -526,7 +534,7 @@ class Gmail:
     def close(self, broken=False):
         try:
             if not broken:
-                self.conn.sock.settimeout(3)  # прощаемся с сервером, но долго не ждём
+                self.conn.sock.settimeout(3)  # say goodbye, but don't wait long
                 self.conn.logout()
         except Exception:
             pass
@@ -538,11 +546,11 @@ class Gmail:
     def _ok(self, result):
         status, data = result
         if status != "OK":
-            raise GmailError("Gmail вернул ошибку: {}", server_text(data[0] if data else status))
+            raise GmailError("Gmail returned an error: {}", server_text(data[0] if data else status))
         return data
 
     def _folders(self):
-        """Папки называются по-разному на разных языках, поэтому ищем их по служебным меткам."""
+        """Folder names depend on the language, so folders are found by their flags."""
         result = {}
         for line in self._ok(self.conn.list()):
             match = re.match(rb'\(([^)]*)\) (?:"[^"]*"|NIL) (.+)$', line if isinstance(line, bytes) else b"")
@@ -556,7 +564,7 @@ class Gmail:
         return [int(x) for x in b" ".join(d for d in data if d).split()]
 
     def list_uids(self, days):
-        """Все письма за период, кроме отправленных и черновиков, и вкладка Gmail для каждого."""
+        """All emails of the period except sent and drafts, with the Gmail tab of each."""
         if days:
             since = datetime.now() - timedelta(days=days)
             uids = self.search("SINCE", f"{since.day:02}-{MONTHS[since.month - 1]}-{since.year}")
@@ -570,7 +578,7 @@ class Gmail:
             except imaplib.IMAP4.abort:
                 raise
             except (UserError, imaplib.IMAP4.error):
-                pass  # без вкладок программа тоже работает
+                pass  # the app works without tabs too
         return tabs
 
     def fetch(self, uids):
@@ -586,17 +594,17 @@ class Gmail:
                     yield message
 
     def fetch_body(self, uid):
-        """Письмо целиком. PEEK оставляет его непрочитанным в Gmail."""
+        """The whole email. PEEK keeps it unread in Gmail."""
         for part in self._ok(self.conn.uid("FETCH", str(uid), f"(UID BODY.PEEK[]<0.{BODY_LIMIT}>)")):
             if isinstance(part, tuple):
                 return part[1]
-        raise UserError("Этого письма уже нет в почте.")
+        raise UserError("This email is no longer in your mailbox.")
 
     def move(self, uids, place):
-        """Переносит письма в корзину или спам и возвращает номера тех, что действительно ушли."""
+        """Move emails to Trash or Spam and return the IDs of those that really moved."""
         if not self.folders[place]:
-            raise UserError("Не видно папки «Спам». В Gmail откройте Настройки → Ярлыки и включите "
-                            "для неё «Показывать в IMAP».")
+            raise UserError("Can't see the Spam folder. In Gmail, open Settings → Labels and turn on \"Show in "
+                            "IMAP\" for it.")
         gone = set()
         for batch in chunks(sorted(uids), MOVE_BATCH):
             ids = uid_set(batch)
@@ -610,9 +618,9 @@ class Gmail:
 
 
 class Session:
-    """Подключение к Gmail, которое само восстанавливается после сбоя.
+    """A Gmail connection that recovers from failures.
 
-    Действие может выполниться повторно, поэтому повтор не должен ничего портить."""
+    An action may run more than once, so repeating it must do no harm."""
 
     def __init__(self, login, uidvalidity=None, readonly=True):
         self.login, self.uidvalidity, self.readonly = login, uidvalidity, readonly
@@ -631,7 +639,7 @@ class Session:
 
     def run(self, action):
         if time.time() - self.used > IDLE_LIMIT:
-            # После сна компьютера или смены сети старое подключение молчит, и ждать его пришлось бы минуту.
+            # After sleep or a network change the old connection is silent, and waiting for it takes a minute.
             self.close(broken=True)
         try:
             return self._run(action)
@@ -645,13 +653,13 @@ class Session:
                     self.box = Gmail(self.login, self.readonly)
                     self.uidvalidity = self.uidvalidity or self.box.uidvalidity
                 if self.box.uidvalidity != self.uidvalidity:
-                    raise UserError("Gmail поменял нумерацию писем. Выйдите и войдите снова.")
+                    raise UserError("Gmail has renumbered your emails. Sign out and sign in again.")
                 return action(self.box)
             except TEMPORARY as exc:
                 self.close(broken=True)
                 if pause is None:
                     raise
-                log(tr("сбой, пробую ещё раз: {}", f"{type(exc).__name__}: {exc}"))
+                log(tr("failed, trying again: {}", f"{type(exc).__name__}: {exc}"))
                 time.sleep(pause)
             except BaseException:
                 self.close()
@@ -659,40 +667,40 @@ class Session:
 
 
 def log(text):
-    """Пишет в окно программы, чтобы потом можно было понять, что случилось."""
+    """Print to the program window, to see later what went wrong."""
     print(f"{datetime.now():%H:%M:%S} {text}", file=sys.stderr, flush=True)
 
 
-# ---------- отписка ----------
+# ---------- unsubscribing ----------
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
+class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
 
 
 def is_public_host(host):
-    """Адрес берётся из письма, поэтому не даём ему указать на роутер или этот компьютер."""
-    found = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-    return bool(found) and all(ipaddress.ip_address(x[4][0].split("%")[0]).is_global for x in found)
+    """The address comes from an email, so it must not point to the router or this computer."""
+    found = getaddrinfo(host, None, type=SOCK_STREAM)
+    return bool(found) and all(ip_address(x[4][0].split("%")[0]).is_global for x in found)
 
 
 def post_one_click(link):
-    """Отписка в один клик. True, если сайт ответил, что принял запрос."""
+    """One-click unsubscribe. True if the website accepted the request."""
     try:
         url = urlsplit(link)
         if url.scheme.lower() != "https" or not url.hostname or not is_public_host(url.hostname):
             return False
-        request = urllib.request.Request(link, b"List-Unsubscribe=One-Click", {
+        request = Request(link, b"List-Unsubscribe=One-Click", {
             "Content-Type": "application/x-www-form-urlencoded",
             "User-Agent": "Mozilla/5.0 (compatible; one-click-unsubscribe)"})
-        with urllib.request.build_opener(NoRedirect).open(request, timeout=20) as answer:
+        with build_opener(NoRedirect).open(request, timeout=20) as answer:
             return 200 <= answer.status < 300
     except Exception:
         return False
 
 
 def unsubscribe_mail(link, sender):
-    """Превращает mailto:адрес?subject=... в готовое письмо или возвращает None."""
+    """Turn mailto:address?subject=... into an email, or return None."""
     target, _, query = link[len("mailto:"):].partition("?")
     target = unquote(target)
     if not re.fullmatch(r"[\w.+=~!#$%&'*/?^`{|}-]+@[\w.-]+", target, re.ASCII):
@@ -709,11 +717,11 @@ def unsubscribe_mail(link, sender):
 
 
 def open_smtp():
-    return smtplib.SMTP_SSL(SMTP_HOST, timeout=30)
+    return SMTP_SSL(SMTP_HOST, context=create_default_context(), timeout=30)
 
 
 def send_letters(login, letters):
-    """Отправляет письма через Gmail и возвращает список: ушло письмо или нет."""
+    """Send emails through Gmail and return a list: sent or not."""
     sent = []
     try:
         with open_smtp() as smtp:
@@ -722,14 +730,14 @@ def send_letters(login, letters):
                 try:
                     smtp.send_message(letter)
                     sent.append(True)
-                except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused):
+                except (SMTPResponseException, SMTPRecipientsRefused):
                     sent.append(False)
-    except (smtplib.SMTPException, OSError, UserError):
+    except (SMTPException, OSError, UserError):
         pass
     return sent + [False] * (len(letters) - len(sent))
 
 
-# ---------- состояние программы ----------
+# ---------- app state ----------
 
 def load_settings():
     try:
@@ -741,32 +749,38 @@ def load_settings():
 
 
 def in_view(tab="", period=""):
-    """Условие: письмо из выбранной вкладки и за выбранный период."""
+    """A test: is the email in the chosen tab and period?"""
     days = PERIODS.get(period)
     since = time.time() - days * 86400 if days else 0
-    # Если дата неизвестна, письмо показываем всегда, чтобы оно не потерялось.
+    # Emails without a date are always shown, so they don't get lost.
     return lambda m: tab in ("", m["tab"]) and (m["got"] or m["date"] or since) >= since
+
+
+def common_name(group, default):
+    """The name a sender uses most often."""
+    names = Counter(m["name"] for m in group if m["name"])
+    return names.most_common(1)[0][0] if names else default
 
 
 class App:
     def __init__(self):
-        self.lock = threading.Lock()
-        self.trash_lock = threading.Lock()
+        self.lock = Lock()
+        self.trash_lock = Lock()
         self.phase = "login"  # login -> scanning -> ready
-        self.failure = None  # последняя ошибка входа или чтения почты
+        self.failure = None  # the last sign-in or reading error
         self.settings = load_settings()
         self.period = self.settings["period"]
-        self.loaded = 0  # за сколько последних дней письма уже прочитаны
+        self.loaded = 0  # how many recent days have been read
         self.done = self.total = self.limited = 0
         self.messages = {}
-        self.unsubscribed = set()  # адреса, которым уже отправлена отписка
-        self.found = {}  # сервис -> ссылка отписки из текста письма или пустая строка
+        self.unsubscribed = set()  # addresses already unsubscribed from
+        self.found = {}  # sender -> unsubscribe link found in the email text, or ""
         self.address, self.login = "", None
         self.uidvalidity = None
-        self.reader, self.reader_lock = None, threading.Lock()  # подключение для чтения писем
-        self.mover = None  # подключение для переноса писем, им управляет trash_lock
+        self.reader, self.reader_lock = None, Lock()  # connection for opening emails
+        self.mover = None  # connection for moving emails, guarded by trash_lock
         self.client = load_client()
-        self.pending = {}  # начатые входы через Google: ключ -> (проверочный код, адрес почты)
+        self.pending = {}  # Google sign-ins in progress: state -> (verifier, address)
 
     @property
     def error(self):
@@ -777,7 +791,7 @@ class App:
         try:
             SETTINGS_FILE.write_text(json.dumps(self.settings), encoding="utf-8")
         except OSError as exc:
-            log(f"{SETTINGS_FILE.name}: {exc}")  # не страшно: выбор забудется после закрытия
+            log(f"{SETTINGS_FILE.name}: {exc}")  # no harm: the choice is forgotten on exit
 
     def set_language(self, lang):
         global language
@@ -790,16 +804,16 @@ class App:
         self.client = client
 
     def google_url(self, redirect, address="", account=""):
-        """Адрес страницы Google, где пользователь разрешает доступ.
+        """The Google page where the user grants access.
 
-        Сначала узнаём адрес почты, потом отдельно просим доступ к ней. Если попросить всё сразу,
-        Google показывает снятую галочку, её легко пропустить, и вход не удаётся."""
+        The address is requested first and mail access second. If both are requested at once,
+        Google shows an unticked box that is easy to miss, and the sign-in fails."""
         if not self.client:
-            raise UserError("Сначала настройте вход через Google.")
-        state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(64)
+            raise UserError("Set up Google sign-in first.")
+        state, verifier = token_urlsafe(24), token_urlsafe(64)
         with self.lock:
             self.pending = {state: (verifier, address)}
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        challenge = urlsafe_b64encode(sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         return GOOGLE_AUTH_URL + "?" + urlencode({
             "client_id": self.client["client_id"], "redirect_uri": redirect, "response_type": "code",
             "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
@@ -807,9 +821,9 @@ class App:
                {"scope": "openid email", "prompt": "select_account"})})
 
     def google_return(self, state, code, error, redirect):
-        """Google вернул пользователя обратно: меняем одноразовый код на ключ.
+        """Google sent the user back: exchange the one-time code for a key.
 
-        Возвращает адрес следующей страницы Google, "" в конце входа или None, если вход не наш."""
+        Return the next Google page, "" when finished, or None if the sign-in isn't ours."""
         with self.lock:
             started = self.pending.pop(state, None)
         if not started:
@@ -818,8 +832,8 @@ class App:
         try:
             if not code:
                 if error == "access_denied":
-                    raise UserError("Вход через Google отменён.")
-                raise UserError("Google не выполнил вход: {}", error or "?")
+                    raise UserError("Google sign-in was cancelled.")
+                raise UserError("Google did not complete the sign-in: {}", error or "?")
             answer = ask_google({**self.client, "grant_type": "authorization_code", "code": code,
                                  "code_verifier": verifier, "redirect_uri": redirect})
             if not address:
@@ -833,28 +847,28 @@ class App:
     def start_scan(self, login, period=None):
         period = self.period if period is None else period
         if period not in PERIODS:
-            raise UserError("Неизвестный период.")
+            raise UserError("Unknown period.")
         with self.lock:
             if self.phase == "scanning":
-                raise UserError("Проверка уже идёт.")
+                raise UserError("Your mail is already being read.")
             self.phase, self.failure, self.done, self.total = "scanning", None, 0, 0
             self.period, self.loaded = period, 0
             if login.address != self.address:
                 self.unsubscribed = set()
             self.messages, self.address, self.login = {}, login.address, login
             self.found = {}
-        threading.Thread(target=self._scan, args=(period,), daemon=True).start()
+        Thread(target=self._scan, args=(period,), daemon=True).start()
 
     def set_period(self, period):
-        """Короткий период просто фильтрует список, для длинного дочитываем недостающие письма."""
+        """A shorter period only filters the list, a longer one reads the missing emails."""
         if period not in PERIODS:
-            raise UserError("Неизвестный период.")
+            raise UserError("Unknown period.")
         with self.trash_lock, self.lock:
             if self.phase != "ready":
-                raise UserError("Сначала дождитесь конца проверки.")
-            if (PERIODS[period] or math.inf) > self.loaded:
+                raise UserError("Wait until your mail has been read.")
+            if (PERIODS[period] or inf) > self.loaded:
                 self.phase, self.failure, self.done, self.total = "scanning", None, 0, 0
-                threading.Thread(target=self._scan, args=(period,), daemon=True).start()
+                Thread(target=self._scan, args=(period,), daemon=True).start()
                 return
             self.period = period
         self.save_settings(period=period)
@@ -862,39 +876,39 @@ class App:
     def _scan(self, period):
         try:
             with self.reader_lock:
-                self._close_reader()  # оно могло остаться от другого ящика
+                self._close_reader()  # it may belong to another mailbox
             login, days = self.login, PERIODS[period]
             session = Session(login)
             try:
-                # День запаса: у Gmail сутки могут начинаться в другое время.
+                # One spare day: Gmail may start its day at a different time.
                 uids = session.run(lambda box: box.list_uids(days and days + 1))
                 self.uidvalidity, count = session.uidvalidity, session.box.count
                 with self.lock:
                     missing = sorted(uids.keys() - self.messages.keys(), reverse=True)
                     self.total = len(missing)
-                    # Ровно 1000, 2000, 5000 или 10000 писем почти наверняка значит, что включён лимит.
+                    # Exactly 1000, 2000, 5000 or 10000 emails almost certainly means a limit is on.
                     self.limited = next((x for x in FOLDER_LIMITS if x * 0.99 <= count <= x), 0)
                 self._fetch_all(session, login, missing, uids)
             except BaseException:
                 session.close(broken=True)
                 raise
             with self.reader_lock:
-                self.reader = session  # пригодится, чтобы первое письмо открылось сразу
+                self.reader = session  # lets the first email open at once
             with self.lock:
-                self.phase, self.period, self.loaded = "ready", period, days or math.inf
+                self.phase, self.period, self.loaded = "ready", period, days or inf
             if period != self.settings["period"]:
                 self.save_settings(period=period)
         except Exception as exc:
             with self.lock:
                 self.failure = exc
-                if self.loaded:  # не вышло дочитать старые письма: остаёмся с тем, что уже есть
+                if self.loaded:  # could not read older emails: keep what we have
                     self.phase = "ready"
                 else:
                     self.phase, self.login = "login", None
 
     def _fetch_all(self, session, login, missing, tabs):
-        """Читает письма в несколько подключений: Gmail отвечает медленно, зато всем сразу."""
-        queue, stop, own = deque(chunks(missing, FETCH_BATCH)), threading.Event(), self.address.lower()
+        """Read emails over several connections: Gmail is slow, but serves them all at once."""
+        queue, stop, own = deque(chunks(missing, FETCH_BATCH)), Event(), self.address.lower()
 
         def work(session):
             while queue and not stop.is_set():
@@ -905,7 +919,7 @@ class App:
                 try:
                     fresh = session.run(lambda box: list(box.fetch(batch)))
                 except BaseException:
-                    queue.append(batch)  # прочитает другое подключение
+                    queue.append(batch)  # another connection will read it
                     raise
                 found = {m["uid"]: m for m in fresh if m["addr"] != own}
                 for message in found.values():
@@ -922,9 +936,9 @@ class App:
                 with Session(login, self.uidvalidity) as extra:
                     work(extra)
             except Exception as exc:
-                log(f"{type(exc).__name__}: {exc}")  # не страшно: остальные дочитают
+                log(f"{type(exc).__name__}: {exc}")  # no harm: the others will finish
 
-        helpers = [threading.Thread(target=help_out, daemon=True)
+        helpers = [Thread(target=help_out, daemon=True)
                    for _ in range(min(SCAN_CONNECTIONS, len(queue)) - 1)]
         try:
             for helper in helpers:
@@ -932,21 +946,20 @@ class App:
             work(session)
             for helper in helpers:
                 helper.join()
-            work(session)  # то, что не смогли прочитать помощники
+            work(session)  # whatever the helpers could not read
         finally:
             with self.lock:
-                stop.set()  # после сбоя помощники не должны дописывать письма в новый список
+                stop.set()  # after a failure, late helpers must not write to a new list
 
     def state(self, tab="", period=None):
         with self.lock:
             period = self.period if period is None else period
-            result = {"phase": self.phase, "error": self.error, "done": self.done,
-                      "total": self.total, "address": self.address, "google": bool(self.client), "limited": self.limited,
-                      "period": period}
+            result = {"phase": self.phase, "error": self.error, "done": self.done, "total": self.total,
+                      "address": self.address, "google": bool(self.client), "limited": self.limited, "period": period}
             messages = []
             if self.phase == "ready":
                 messages = list(filter(in_view("", period), self.messages.values()))
-                self.failure = None  # об ошибке достаточно сказать один раз
+                self.failure = None  # reporting an error once is enough
         result["tabs"] = Counter(m["tab"] for m in messages)
         groups = {}
         for message in messages:
@@ -956,7 +969,7 @@ class App:
         return result
 
     def _unsubscribe_targets(self, group):
-        """Самое свежее письмо со способом отписки от каждого адреса: старые ссылки устаревают."""
+        """The latest email with a way to unsubscribe from each address: old links expire."""
         targets = {}
         for message in sorted(group, key=lambda m: m["date"]):
             if message["unsub"]["link"] or message["unsub"]["mail"]:
@@ -964,12 +977,11 @@ class App:
         return targets
 
     def _summary(self, key, group):
-        names = Counter(m["name"] for m in group if m["name"])
         latest = max(group, key=lambda m: m["date"])
         targets = self._unsubscribe_targets(group)
         return {
             "key": key,
-            "name": names.most_common(1)[0][0] if names else key,
+            "name": common_name(group, key),
             "count": len(group),
             "unread": sum(m["unread"] for m in group),
             "starred": sum(m["starred"] for m in group),
@@ -977,7 +989,7 @@ class App:
             "last": latest["date"],
             "bulk": sum(m["bulk"] for m in group) * 2 >= len(group),
             "unsub": len(targets.keys() - self.unsubscribed),
-            # Пометки для отписки нет, но ссылка может быть в тексте. У писем от людей не ищем.
+            # No unsubscribe header, but the text may have a link. Not checked for people.
             "search": not targets and "@" not in key and not self.found.get(key) == "",
             "searched": key in self.found,
             "link": self.found.get(key, ""),
@@ -993,7 +1005,7 @@ class App:
         return [{f: m[f] for f in fields} for m in group]
 
     def search_subjects(self, text, tab="", period=""):
-        """Сколько писем с таким текстом в теме у каждого сервиса."""
+        """How many emails of each sender have this text in the subject."""
         text, shown = text.strip().lower(), in_view(tab, period)
         with self.lock:
             return Counter(m["key"] for m in self.messages.values()
@@ -1004,7 +1016,7 @@ class App:
             with self.lock:
                 login, known = self.login, self.phase == "ready" and uid in self.messages
             if not known:
-                raise UserError("Этого письма уже нет в списке.")
+                raise UserError("This email is no longer in the list.")
             if self.reader is None:
                 self.reader = Session(login, self.uidvalidity)
             return parse_body(self.reader.run(lambda box: box.fetch_body(uid)))
@@ -1020,9 +1032,9 @@ class App:
             self.reader = None
 
     def find_link(self, key):
-        """Ссылка отписки из текста последних писем сервиса. Результат запоминаем."""
+        """The unsubscribe link from the sender's latest emails. The result is remembered."""
         with self.lock:
-            known = self.found  # после нового входа здесь будет другой словарь
+            known = self.found  # a new sign-in replaces this dict
             if key in known:
                 return known[key]
             group = [m for m in self.messages.values() if m["key"] == key]
@@ -1037,14 +1049,14 @@ class App:
         return link
 
     def move(self, uids, keys, place, tab="", period=""):
-        """Письма со звёздочкой не трогаем, даже если выбран весь сервис.
+        """Starred emails stay, even when the whole sender is selected.
 
-        У сервиса переносятся только письма из выбранной вкладки и за выбранный период."""
+        Only the sender's emails in the chosen tab and period are moved."""
         uids, keys, shown = {int(u) for u in uids}, set(keys), in_view(tab, period)
         with self.trash_lock:
             with self.lock:
                 if self.phase != "ready":
-                    raise UserError("Сначала дождитесь конца проверки.")
+                    raise UserError("Wait until your mail has been read.")
                 chosen = [u for u, m in self.messages.items()
                           if (u in uids or m["key"] in keys and shown(m)) and not m["starred"]]
             if not chosen:
@@ -1052,14 +1064,14 @@ class App:
             gone, starred = set(), set()
 
             def work(box):
-                # Звёздочку могли поставить уже после проверки, поэтому смотрим ещё раз.
+                # Emails may have been starred since they were read, so check again.
                 box.conn.noop()
                 starred.update(box.search("FLAGGED"))
-                # Повтор безопасен: уже перенесённые письма Gmail просто не найдёт.
+                # Safe to repeat: Gmail just won't find emails that have already moved.
                 for batch in chunks([u for u in chosen if u not in starred | gone], MOVE_BATCH):
                     gone.update(box.move(batch, place))
                 if set(chosen) - starred - gone:
-                    raise GmailError("Gmail не перенёс письма. Попробуйте ещё раз чуть позже.")
+                    raise GmailError("Gmail did not move the emails. Try again in a moment.")
 
             try:
                 if self.mover is None or self.mover.login is not self.login:
@@ -1069,7 +1081,7 @@ class App:
             except TEMPORARY:
                 if not gone:
                     raise
-                # Часть писем ушла: ниже честно скажем, сколько перенесли и сколько осталось.
+                # Some emails moved: the result says how many did and how many are left.
             finally:
                 with self.lock:
                     for uid in gone:
@@ -1079,12 +1091,12 @@ class App:
             return {"moved": len(gone), "failed": len(set(chosen) - starred - gone)}
 
     def unsubscribe(self, keys, tab="", period=""):
-        """Отписывает от выбранных сервисов. Что не вышло само, возвращает ссылкой."""
+        """Unsubscribe from the chosen senders. Returns a link where it has to be done by hand."""
         keys, groups, shown = set(keys), {}, in_view(tab, period)
         with self.trash_lock:
             with self.lock:
                 if self.phase != "ready":
-                    raise UserError("Сначала дождитесь конца проверки.")
+                    raise UserError("Wait until your mail has been read.")
                 for message in self.messages.values():
                     if message["key"] in keys and shown(message):
                         groups.setdefault(message["key"], []).append(message)
@@ -1102,7 +1114,7 @@ class App:
                 if message["addr"] not in status and message["unsub"]["mail"]:
                     try:
                         letter = unsubscribe_mail(message["unsub"]["mail"], self.address)
-                    except ValueError:  # испорченный заголовок не должен мешать остальным
+                    except ValueError:  # one broken header must not stop the rest
                         letter = None
                     if letter:
                         letters[message["addr"]] = letter
@@ -1115,15 +1127,13 @@ class App:
                    "key": m["key"], "status": status.get(m["addr"], "")} for m in targets]
         for key, group in groups.items():
             if not self._unsubscribe_targets(group):
-                names = Counter(m["name"] for m in group if m["name"])
-                result.append({"addr": key, "name": names.most_common(1)[0][0] if names else key,
-                               "link": "", "key": key, "status": ""})
+                result.append({"addr": key, "name": common_name(group, key), "link": "", "key": key, "status": ""})
         for item in result:
             if not item["status"]:
                 try:
                     item["link"] = item["link"] or self.find_link(item["key"])
                 except Exception:
-                    pass  # не смогли прочитать письмо: покажем сервис без ссылки
+                    pass  # could not read the email: show the sender without a link
                 item["status"] = "manual" if item["link"] else "failed"
         return result
 
@@ -1131,7 +1141,7 @@ class App:
         with self.trash_lock:
             with self.lock:
                 if self.phase == "scanning":
-                    raise UserError("Сначала дождитесь конца проверки.")
+                    raise UserError("Wait until your mail has been read.")
                 self.phase, self.messages, self.login, self.failure, self.loaded = "login", {}, None, None, 0
             self._close_mover()
         with self.reader_lock:
@@ -1141,12 +1151,12 @@ class App:
 def explain(exc):
     if isinstance(exc, UserError):
         return str(exc)
-    if isinstance(exc, (socket.gaierror, TimeoutError, ConnectionError, ssl.SSLError, imaplib.IMAP4.abort)):
-        return tr("Нет связи с Gmail. Проверьте интернет, VPN или антивирус и попробуйте снова.")
-    return tr("Что-то пошло не так: {}", f"{type(exc).__name__}: {exc}")
+    if isinstance(exc, (gaierror, TimeoutError, ConnectionError, SSLError, imaplib.IMAP4.abort)):
+        return tr("Can't reach Gmail. Check your internet connection, VPN or antivirus and try again.")
+    return tr("Something went wrong: {}", f"{type(exc).__name__}: {exc}")
 
 
-# ---------- локальная страница ----------
+# ---------- local page ----------
 
 def make_handler(app, token):
     class Handler(BaseHTTPRequestHandler):
@@ -1168,8 +1178,8 @@ def make_handler(app, token):
             return (self.headers.get("Host") or "").rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
 
         def allowed(self, given):
-            # Чужие сайты в браузере не знают ключ, поэтому не смогут управлять почтой.
-            return self.local() and hmac.compare_digest((given or "").encode(), token.encode())
+            # Other websites don't know the token, so they can't control the mailbox.
+            return self.local() and compare_digest((given or "").encode(), token.encode())
 
         def redirect_uri(self):
             return f"http://127.0.0.1:{self.server.server_port}/oauth"
@@ -1178,18 +1188,20 @@ def make_handler(app, token):
             url = urlsplit(self.path)
             query = parse_qs(url.query)
             if url.path == "/" and self.allowed(query.get("t", [""])[0]):
-                nonce = secrets.token_urlsafe(16)
+                nonce = token_urlsafe(16)
                 policy = (f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; "
-                          "connect-src 'self'; img-src data: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-                return self.reply(200, PAGE.replace("__NONCE__", nonce).replace("__LANG__", app.settings["lang"]).encode(),
-                                  "text/html; charset=utf-8", [("Content-Security-Policy", policy)])
+                          "connect-src 'self'; img-src data: https:; base-uri 'none'; form-action 'none'; "
+                          "frame-ancestors 'none'")
+                page = PAGE.replace("__NONCE__", nonce).replace("__LANG__", app.settings["lang"])
+                return self.reply(200, page.encode(), "text/html; charset=utf-8",
+                                  [("Content-Security-Policy", policy)])
             if url.path == "/oauth" and self.local():
                 state, code, error = (query.get(x, [""])[0] for x in ("state", "code", "error"))
                 following = app.google_return(state, code, error, self.redirect_uri())
                 if following is not None:
                     return self.reply(302, b"", extra=[("Location", following or f"/?t={token}")])
             if not self.allowed(self.headers.get("X-Token")):
-                return self.reply(403, {"error": tr("Откройте страницу по ссылке из окна программы.")})
+                return self.reply(403, {"error": tr("Open the page using the link in the program window.")})
             view = query.get("tab", [""])[0], query.get("period", [""])[0]
             if url.path == "/api/state":
                 return self.reply(200, app.state(view[0]))
@@ -1203,42 +1215,33 @@ def make_handler(app, token):
                 except Exception as exc:
                     log(f"{url.path}: {type(exc).__name__}: {exc}")
                     return self.reply(400, {"error": explain(exc)})
-            self.reply(404, {"error": tr("Не найдено")})
+            self.reply(404, {"error": tr("Not found")})
+
+        actions = {
+            "/api/login": lambda self, data, view: app.start_scan(PasswordLogin(data["address"], data["password"])),
+            "/api/google": lambda self, data, view: {"url": app.google_url(self.redirect_uri())},
+            "/api/client": lambda self, data, view: app.save_client(data),
+            "/api/lang": lambda self, data, view: app.set_language(data["lang"]),
+            "/api/period": lambda self, data, view: app.set_period(data["period"]),
+            "/api/trash": lambda self, data, view: app.move(data.get("uids", []), data.get("keys", []), "trash", *view),
+            "/api/spam": lambda self, data, view: app.move(data.get("uids", []), data.get("keys", []), "spam", *view),
+            "/api/find": lambda self, data, view: {"link": app.find_link(data["key"])},
+            "/api/unsubscribe": lambda self, data, view: app.unsubscribe(data.get("keys", []), *view),
+            "/api/logout": lambda self, data, view: app.logout(),
+        }
 
         def do_POST(self):
             if not self.allowed(self.headers.get("X-Token")):
-                return self.reply(403, {"error": tr("Откройте страницу по ссылке из окна программы.")})
+                return self.reply(403, {"error": tr("Open the page using the link in the program window.")})
             try:
                 data = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-                view = data.get("tab", ""), data.get("period", "")
-                if self.path == "/api/login":
-                    app.start_scan(PasswordLogin(data["address"], data["password"]))
-                    result = {}
-                elif self.path == "/api/google":
-                    result = {"url": app.google_url(self.redirect_uri())}
-                elif self.path == "/api/client":
-                    app.save_client(data)
-                    result = {}
-                elif self.path == "/api/lang":
-                    app.set_language(data["lang"])
-                    result = {}
-                elif self.path == "/api/period":
-                    app.set_period(data["period"])
-                    result = {}
-                elif self.path == "/api/trash":
-                    result = app.move(data.get("uids", []), data.get("keys", []), "trash", *view)
-                elif self.path == "/api/spam":
-                    result = app.move(data.get("uids", []), data.get("keys", []), "spam", *view)
-                elif self.path == "/api/find":
-                    result = {"link": app.find_link(data["key"])}
-                elif self.path == "/api/unsubscribe":
-                    result = app.unsubscribe(data.get("keys", []), *view)
-                elif self.path == "/api/logout":
-                    app.logout()
-                    result = {}
-                else:
-                    return self.reply(404, {"error": tr("Не найдено")})
-                self.reply(200, result)
+                action = self.actions.get(self.path)
+                if not action:
+                    return self.reply(404, {"error": tr("Not found")})
+                # Any file may be picked as the Google key, so the data is not always an object.
+                view = (data.get("tab", ""), data.get("period", "")) if isinstance(data, dict) else ("", "")
+                result = action(self, data, view)
+                self.reply(200, {} if result is None else result)
             except Exception as exc:
                 log(f"{self.path}: {type(exc).__name__}: {exc}")
                 self.reply(400, {"error": explain(exc)})
@@ -1412,9 +1415,9 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
 
 <script nonce="__NONCE__">
 const $=id=>document.getElementById(id), token=new URLSearchParams(location.search).get("t");
-// Все тексты страницы на двух языках. Письма сюда не попадают, поэтому в текстах можно держать разметку.
+// All page texts in both languages. Email content never gets here, so the texts may contain markup.
 const out=(url,text)=>`<a href="${url}" target="_blank" rel="noreferrer noopener">${text}</a>`;
-// Форматы готовим один раз: создавать их для каждой строки списка очень медленно.
+// Formatters are created once: making one for every row is very slow.
 const formats={};
 const format=()=>formats[lang]??={num:new Intl.NumberFormat(L.locale),date:new Intl.DateTimeFormat(L.locale,{day:"numeric",month:"short",year:"numeric"})};
 const num=n=>format().num.format(n);
@@ -1508,7 +1511,7 @@ function show(id){for(const x of ["login","scan","app"])$(x).hidden=x!=id}
 async function refresh(){
   const turn=++asked;let s;
   try{s=await api("/api/state?tab="+tab)}catch(e){toast(e.message);if(!$("scan").hidden&&turn==asked)setTimeout(refresh,3000);return}
-  if(turn!=asked)return; // уже отправлен более новый запрос
+  if(turn!=asked)return; // a newer request has been sent
   if(s.phase=="login"){show("login");$("loginErr").textContent=s.error;googleReady=s.google;$("warn").hidden=!s.google;return}
   if(s.phase=="scanning"){show("scan");
     if(s.total){$("bar").max=s.total;$("bar").value=s.done}else $("bar").removeAttribute("value");
@@ -1541,7 +1544,7 @@ function drawLimit(n){
   const [before,link,after]=L.limit(n);
   $("limit").replaceChildren(before,el("a",{href:"https://mail.google.com/mail/?authuser="+encodeURIComponent(account)+"#settings/fwdandpop",target:"_blank",rel:"noreferrer noopener"},link),after)}
 
-// Поиск слева: по отправителю и по темам его писем. Темы ищет программа, hits - сколько нашлось у кого.
+// Search on the left: by sender and by subject. The app searches subjects, hits = matches per sender.
 const query=()=>$("find").value.trim().toLowerCase(),named=(s,q)=>(s.name+" "+s.key).toLowerCase().includes(q);
 const byMail=s=>{const q=query();return !!q&&!!hits[s.key]&&!named(s,q)};
 async function searchMessages(){
@@ -1549,11 +1552,11 @@ async function searchMessages(){
   if(q)try{found=await api("/api/search?"+from+"&q="+encodeURIComponent(q))}catch(e){toast(e.message)}
   if(q==query()&&from==view()){hits=found;drawServices()}}
 
-// Цвет значка зависит только от адреса, поэтому у отправителя он всегда один и тот же.
+// The badge color depends only on the address, so a sender always keeps the same one.
 function avatar(s){let h=0;for(const c of s.key)h=(h*31+c.codePointAt(0))%360;
   const a=el("span",{className:"ava",ariaHidden:"true"},(s.name.match(/[\p{L}\p{N}]/u)||["?"])[0].toUpperCase());a.style.setProperty("--h",h);return a}
 
-// Длинный список рисуем частями: следующая появляется, когда докрутили до конца.
+// Long lists are drawn in parts: the next one appears on scrolling to the end.
 const PART=100,watchers={};
 function fill(id,rows,make){
   const box=$(id),want=box.querySelectorAll(".row").length,end=el("div",{className:"end"});let n=0;
@@ -1565,7 +1568,7 @@ function fill(id,rows,make){
 function drawServices(){
   const q=query(),by=$("sort").value;
   const rows=services.filter(s=>(!$("onlyBulk").checked||s.bulk)&&(named(s,q)||hits[s.key])).sort((a,b)=>b[by]-a[by]);
-  // Полоска сравнивает отправителей по тому, что выбрано в сортировке.
+  // The bar compares senders by the chosen sort order.
   const weigh=by=="last"?"count":by,most=Math.max(1,...rows.map(s=>s[weigh]));
   fill("services",rows,s=>{
     const share=el("span",{className:"share"});share.style.width=s[weigh]/most*100+"%";
@@ -1584,7 +1587,7 @@ function pickedStats(){const l=services.filter(s=>picked.has(s.key));return{n:l.
 function drawPicked(){const p=pickedStats();$("period").disabled=busy;$("trashServices").disabled=$("spamServices").disabled=busy||!p.count;$("unsubServices").disabled=busy||!p.unsub;
   $("pickedText").textContent=p.n?L.people(p.n)+"\n"+L.letters(p.count):L.pickHint}
 
-// Старый список убираем сразу, чтобы нельзя было отметить письма другого отправителя.
+// Clear the old list at once, so that another sender's emails can't be ticked.
 function clearList(){messages=[];chosen.clear();reading=null;loading=true}
 async function openService(key,reset,text=""){
   current=key;if(reset){clearList();$("findMsg").value=text;$("messages").replaceChildren();drawMessages()}
@@ -1597,7 +1600,7 @@ async function openService(key,reset,text=""){
   const can=new Set(list.filter(m=>!m.starred).map(m=>m.uid));for(const u of chosen)if(!can.has(u))chosen.delete(u);
   drawMessages();findLink(key)}
 
-// Отправитель не добавил кнопку отписки: ищем ссылку в тексте его последнего письма.
+// No unsubscribe header from this sender: look for a link in the text of the latest emails.
 const finding=new Set(),host=link=>{try{return new URL(link).hostname}catch{return L.site}};
 async function findLink(key){
   const s=services.find(x=>x.key==key);if(!s?.search||s.searched||finding.has(key))return;
@@ -1631,7 +1634,7 @@ function drawChosen(){const can=visible().filter(m=>!m.starred),on=can.filter(m=
   $("all").checked=can.length>0&&on==can.length;$("all").indeterminate=on>0&&on<can.length;$("all").disabled=!can.length;
   $("msgText").textContent=chosen.size?L.picked(chosen.size):L.readHint;$("trashMessages").disabled=busy||!chosen.size}
 
-// mailNote - что написать вместо письма: "opening", "empty" или текст ошибки.
+// mailNote is shown in place of the email: "opening", "empty" or an error text.
 function drawMailInfo(){
   if(!reading)return;const files=mailBody?.files||[];
   $("mailSubject").textContent=topic(reading);$("mailInfo").textContent=reading.addr+" · "+date(reading.date);
@@ -1646,8 +1649,8 @@ async function readMail(m){
   mailBody=body;mailNote=body.html||body.text.trim()?"":"empty";drawMailInfo();
   if(!mailNote)showMail(false)}
 
-// Письмо показывается в изолированной рамке: скрипты в нём не работают, а картинки с чужих
-// сайтов не грузятся без разрешения, потому что по ним отправитель узнаёт, что письмо открыли.
+// The email is shown in an isolated frame: scripts don't run, and remote pictures load only
+// on request, because they tell the sender that the email was opened.
 function showMail(pictures){
   const doc=new DOMParser().parseFromString(mailBody.html||"<pre></pre>","text/html");
   if(!mailBody.html){const pre=doc.querySelector("pre");pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 'Segoe UI',sans-serif";
@@ -1659,7 +1662,7 @@ function showMail(pictures){
   doc.head.prepend(Object.assign(doc.createElement("meta"),{httpEquiv:"Content-Security-Policy",content:policy}),
     Object.assign(doc.createElement("style"),{textContent:":root{color-scheme:light}body{margin:16px;font-family:'Segoe UI',sans-serif;overflow-wrap:break-word}img{max-width:100%}"}));
   $("pics").hidden=pictures||!remote;
-  // Каждый раз новая рамка: если менять содержимое старой, письмо иногда остаётся пустым.
+  // Always a new frame: changing the content of the old one sometimes leaves it blank.
   const frame=el("iframe",{id:"mail",title:L.frame,srcdoc:"<!DOCTYPE html>"+doc.documentElement.outerHTML});
   frame.setAttribute("sandbox","allow-popups allow-popups-to-escape-sandbox");
   $("mail")?.remove();$("reader").append(frame)}
@@ -1667,7 +1670,7 @@ function showMail(pictures){
 function confirmAsk(title,text,action){
   $("askTitle").textContent=title;$("askText").textContent=text;$("yes").textContent=action;
   $("ask").showModal();$("no").focus();
-  // Событие close не используем: оно приходит с опозданием и может отменить уже следующий вопрос.
+  // The close event is not used: it comes late and could cancel the next question.
   return new Promise(done=>{const end=answer=>{$("ask").close();done(answer)};
     $("yes").onclick=()=>end(true);$("no").onclick=()=>end(false);$("ask").oncancel=e=>{e.preventDefault();end(false)}})}
 async function move(place,body,count,note=""){
@@ -1715,7 +1718,7 @@ $("unsub").onclick=()=>unsubscribe([current],services.find(s=>s.key==current).un
 $("pics").onclick=()=>showMail(true);
 $("trashOne").onclick=()=>move("trash",{uids:[reading.uid]},1);
 $("reportClose").onclick=()=>$("report").close();
-// Часть отмеченных сервисов может быть скрыта поиском, поэтому называем их в вопросе.
+// Search may hide some of the ticked senders, so the question names them.
 const pickedNames=()=>{const l=services.filter(s=>picked.has(s.key)).map(s=>s.name);return L.names(l.slice(0,6).join(", "),Math.max(0,l.length-6))+(services.some(s=>picked.has(s.key)&&byMail(s))?L.wholeSender:"")};
 const starNote=n=>n?L.keepStars(n):"";
 for(const place of ["trash","spam"])$(place+"Services").onclick=()=>{const p=pickedStats();move(place,{keys:[...picked]},p.count,pickedNames()+starNote(p.starred))};
@@ -1732,21 +1735,21 @@ def main():
     global language
     app = App()
     language = app.settings["lang"]
-    parser = argparse.ArgumentParser(description=tr("Уборка Gmail от рассылок"))
-    parser.add_argument("--port", type=int, default=0, help=tr("порт страницы (по умолчанию любой свободный)"))
-    parser.add_argument("--no-browser", action="store_true", help=tr("не открывать браузер, только показать ссылку"))
+    parser = ArgumentParser(description=tr("Clean mailing lists out of Gmail"))
+    parser.add_argument("--port", type=int, default=0, help=tr("page port (any free port by default)"))
+    parser.add_argument("--no-browser", action="store_true", help=tr("don't open the browser, just show the link"))
     args = parser.parse_args()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
 
-    token = secrets.token_urlsafe(24)
+    token = token_urlsafe(24)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(app, token))
     server.daemon_threads = True
     url = f"http://127.0.0.1:{server.server_port}/?t={token}"
-    print(tr("Страница программы: {}\nЧтобы закончить, закройте это окно или нажмите Ctrl+C.", url), flush=True)
+    print(tr("The app is open at: {}\nTo stop, close this window or press Ctrl+C.", url), flush=True)
     if not args.no_browser:
-        webbrowser.open(url)
+        open_browser(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
