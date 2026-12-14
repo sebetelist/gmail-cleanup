@@ -54,4 +54,4 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 
 ## For developers
 
-The app uses only the Python standard library. The logic is in `gmail_cleaner.py`, all English and Russian texts are in `texts.py`. Pushing a tag such as `v1.0.1` makes GitHub build the `.exe` and publish a release.
+The app uses only the Python standard library. The logic is in `gmail_cleaner.py`, the page you see in the browser is in `page.html`, and all English and Russian texts are in `texts.py`. Pushing a tag such as `v1.0.1` makes GitHub build the `.exe` and publish a release.
