@@ -203,7 +203,10 @@ class Mailbox(unittest.TestCase):
                 self.conn = Mock()
 
             def list_uids(self, days):
-                return {uid: {"tab": tab, "inbox": ago < 100 * day} for uid, (_, tab, ago, _) in mail.items()}
+                return {uid: tab for uid, (_, tab, _, _) in mail.items()}
+
+            def inbox(self):
+                return {uid for uid, (_, _, ago, _) in mail.items() if ago < 100 * day}
 
             def fetch(self, uids):
                 for uid in uids:
@@ -246,6 +249,9 @@ class Mailbox(unittest.TestCase):
             change.start()
             self.addCleanup(change.stop)
         self.app = app.App()
+        self.scan()
+
+    def scan(self):
         self.app.start_scan(signin.PasswordLogin("Test@gmail.com", "abcd abcd abcd abcd"))
         while self.app.phase == "scanning":
             time.sleep(0.01)
@@ -253,6 +259,17 @@ class Mailbox(unittest.TestCase):
     def test_list(self):
         senders = {s["key"]: (s["count"], s["starred"]) for s in self.app.state()["services"]}
         self.assertEqual(senders, {"shop.example": (4, 1), "test@yahoo.com": (1, 0)})
+
+    def test_inbox_without_a_second_connection(self):
+        with patch.object(gmail.Gmail, "inbox", side_effect=[gmail.UserError("no_folders"), {1, 5}]), \
+                patch.object(app, "log"):
+            self.scan()
+        self.assertEqual([s["inbox"] for s in self.app.state()["services"]], [1, 1])
+
+    def test_a_wrong_password_is_tried_once(self):
+        with patch.object(gmail, "Gmail", side_effect=gmail.UserError("bad_password")) as box:
+            self.scan()
+        self.assertEqual((self.app.phase, box.call_count), ("login", 1))
 
     def test_only_the_chosen_emails_move(self):
         result = self.app.move([], ["shop.example"], "trash", "promotions", "30")

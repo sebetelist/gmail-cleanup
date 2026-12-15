@@ -126,7 +126,7 @@ class Gmail:
         return [int(x) for x in b" ".join(d for d in data if d).split()]
 
     def list_uids(self, days):
-        """All emails of the period except sent and drafts, with the Gmail tab of each and whether it is in Inbox."""
+        """All emails of the period except sent and drafts, with the Gmail tab of each."""
         if days:
             since = datetime.now() - timedelta(days=days)
             uids = self.search("SINCE", f"{since.day:02}-{MONTHS[since.month - 1]}-{since.year}")
@@ -141,8 +141,10 @@ class Gmail:
                 raise
             except (UserError, imaplib.IMAP4.error):
                 pass  # the app works without tabs too
-        inbox = set(self.search("X-GM-RAW", '"in:inbox"'))
-        return {uid: {"tab": tab, "inbox": uid in inbox} for uid, tab in tabs.items()}
+        return tabs
+
+    def inbox(self):
+        return set(self.search("X-GM-RAW", '"in:inbox"'))
 
     def fetch(self, uids):
         data = self._ok(self.conn.uid(

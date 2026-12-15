@@ -185,11 +185,19 @@ class App:
             with self.reader_lock:
                 self._close_reader()  # it may belong to another mailbox
             login, days = self.login, PERIODS[period]
-            session = Session(login)
+            session, inbox = Session(login), {}
             try:
+                session.run(lambda box: None)  # sign in first: a wrong password must fail once, not twice
+                # Each Gmail search takes seconds in a big mailbox: a second connection looks for Inbox meanwhile.
+                finder = Thread(target=self._find_inbox, args=(login, inbox), daemon=True)
+                finder.start()
                 # One spare day: Gmail may start its day at a different time.
-                uids = session.run(lambda box: box.list_uids(days and days + 1))
+                tabs = session.run(lambda box: box.list_uids(days and days + 1))
                 self.uidvalidity, count = session.uidvalidity, session.box.count
+                finder.join()
+                if inbox.get("uidvalidity") != self.uidvalidity:  # the second connection failed
+                    inbox["uids"] = session.run(lambda box: box.inbox())
+                uids = {uid: {"tab": tab, "inbox": uid in inbox["uids"]} for uid, tab in tabs.items()}
                 with self.lock:
                     missing = sorted(uids.keys() - self.messages.keys(), reverse=True)
                     self.total = len(missing)
@@ -212,6 +220,15 @@ class App:
                     self.phase = "ready"
                 else:
                     self.phase, self.login = "login", None
+
+    @staticmethod
+    def _find_inbox(login, found):
+        try:
+            with Session(login) as extra:
+                found["uids"] = extra.run(lambda box: box.inbox())
+                found["uidvalidity"] = extra.uidvalidity
+        except Exception as exc:
+            log(f"{type(exc).__name__}: {exc}")  # no harm: the first connection will search
 
     def _fetch_all(self, session, login, missing, known):
         """Read emails over several connections: Gmail is slow, but serves them all at once."""
