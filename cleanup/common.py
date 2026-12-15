@@ -10,7 +10,7 @@ from ssl import SSLError
 
 from .texts import TEXTS
 
-# Settings are kept next to the .exe, or next to gmail_cleaner.py, which is one folder up from here.
+# Settings are kept next to the .exe, or next to gmail_cleaner.pyw, which is one folder up from here.
 HERE = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 
 language = "en"  # interface language, one of TEXTS

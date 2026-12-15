@@ -12,7 +12,7 @@ Version 1.1.0 and older can't update themselves yet: close the app, download the
 ## Download
 
 - **Windows:** `GmailCleanup.exe`. Nothing to install: put it in its own folder and double-click it.
-- **macOS, Linux, or Windows with Python 3.10+:** **Source code (zip)** below. Unpack it and run `python3 gmail_cleaner.py` in that folder.
+- **macOS, Linux, or Windows with Python 3.10+:** **Source code (zip)** below. Unpack it and double-click `gmail_cleaner.pyw`, or run `python3 gmail_cleaner.pyw` in that folder.
 
 Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. The file is built by GitHub from the code in this repository.
 

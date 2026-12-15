@@ -9,9 +9,6 @@ __pycache__/
 *.pyc
 *.log
 
-# Made by start.bat
-*.lnk
-
 # Packed app
 build/
 dist/

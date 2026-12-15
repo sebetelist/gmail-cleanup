@@ -70,11 +70,11 @@
 ## Скачать
 
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). Устанавливать ничего не нужно: положите файл в отдельную папку и дважды щёлкните по нему.
-- **macOS и Linux:** [код в ZIP-архиве](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). Нужен [Python](https://www.python.org/downloads/) 3.10 или новее. Распакуйте архив и выполните в этой папке `python3 gmail_cleaner.py`. Если вы ставили Python для Mac с сайта python.org, сначала откройте его папку в «Программах» и дважды щёлкните `Install Certificates.command`: без этого Python не может связаться с Google.
+- **macOS и Linux:** [код в ZIP-архиве](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). Нужен [Python](https://www.python.org/downloads/) 3.10 или новее. Распакуйте архив и выполните в этой папке `python3 gmail_cleaner.pyw`. Если вы ставили Python для Mac с сайта python.org, сначала откройте его папку в «Программах» и дважды щёлкните `Install Certificates.command`: без этого Python не может связаться с Google.
 
-Windows может сказать, что не знает эту программу, потому что у неё нет платной подписи. Нажмите **Подробнее**, затем **Выполнить в любом случае**. Файл собирает сам GitHub из кода в этом репозитории. Если хотите запускать сам код, скачайте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), распакуйте его и дважды щёлкните `start.bat`. При первом запуске в этой папке появится ярлык **Gmail Cleanup** с иконкой, его можно скопировать на рабочий стол.
+Windows может сказать, что не знает эту программу, потому что у неё нет платной подписи. Нажмите **Подробнее**, затем **Выполнить в любом случае**. Файл собирает сам GitHub из кода в этом репозитории. Если хотите запускать сам код, установите [Python](https://www.python.org/downloads/) 3.10 или новее, скачайте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), распакуйте его и дважды щёлкните `gmail_cleaner.pyw`.
 
-На некоторых компьютерах с Windows 11 защита Smart App Control блокирует программу без кнопки **Выполнить в любом случае**, и `start.bat` тоже. Тогда установите [Python](https://www.python.org/downloads/), распакуйте [ZIP-архив](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), откройте в этой папке терминал и выполните `python gmail_cleaner.py`.
+На некоторых компьютерах с Windows 11 защита Smart App Control блокирует программу без кнопки **Выполнить в любом случае**. Тогда запускайте сам код, как написано выше.
 
 Своего окна у программы нет, только страница в браузере. Чтобы закончить, закройте эту страницу: программа сама остановится в течение полуминуты.
 
@@ -110,7 +110,7 @@ Google просит у каждой программы ключ. В этом р�
 
 ## Для разработчиков
 
-Программа использует только стандартную библиотеку Python. Её запускает `gmail_cleaner.py`, а код лежит в папке `cleanup`, по файлу на каждую часть работы: `emails.py` читает письма, `gmail.py` общается с Gmail, `signin.py` отвечает за вход, `unsubscribe.py` за отписку, `app.py` ведёт список отправителей и переносит письма, а `server.py` отдаёт страницу, которую вы видите в браузере, из `page.html`. Общее для всех лежит в `common.py`, все английские и русские тексты в `texts.py`, а проверка новых версий в `updates.py`.
+Программа использует только стандартную библиотеку Python. Её запускает `gmail_cleaner.pyw`, а код лежит в папке `cleanup`, по файлу на каждую часть работы: `emails.py` читает письма, `gmail.py` общается с Gmail, `signin.py` отвечает за вход, `unsubscribe.py` за отписку, `app.py` ведёт список отправителей и переносит письма, а `server.py` отдаёт страницу, которую вы видите в браузере, из `page.html`. Общее для всех лежит в `common.py`, все английские и русские тексты в `texts.py`, а проверка новых версий в `updates.py`.
 
 Тесты запускает `python -m unittest tests`. Им не нужны ни почта, ни интернет, и GitHub выполняет их на Windows, macOS и Linux после каждой отправки кода. Перед релизом поменяйте `VERSION` в `cleanup/updates.py`. Если затем отправить такой же тег, например `v1.2.3`, GitHub ещё и опубликует релиз с файлом `.exe` и текстом из `.github/release-notes.md`.
 

@@ -70,11 +70,11 @@ No server in the middle: the app talks to Google directly.
 ## Download
 
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). There is nothing to install: put it in its own folder and double-click it.
-- **macOS and Linux:** [the code as a ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). You need [Python](https://www.python.org/downloads/) 3.10 or newer. Unpack it and run `python3 gmail_cleaner.py` in that folder. If you got Python for Mac from python.org, first open its folder in Applications and double-click `Install Certificates.command`: without it Python can't connect to Google.
+- **macOS and Linux:** [the code as a ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip). You need [Python](https://www.python.org/downloads/) 3.10 or newer. Unpack it and run `python3 gmail_cleaner.pyw` in that folder. If you got Python for Mac from python.org, first open its folder in Applications and double-click `Install Certificates.command`: without it Python can't connect to Google.
 
-Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, download [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), unpack it and double-click `start.bat`. The first start also makes a **Gmail Cleanup** shortcut with an icon in that folder. You can copy it to the desktop.
+Windows may say it doesn't recognize the app, because it isn't signed. Choose **More info**, then **Run anyway**. GitHub builds the file from the code in this repository. If you'd rather run the code itself, install [Python](https://www.python.org/downloads/) 3.10 or newer, download [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), unpack it and double-click `gmail_cleaner.pyw`.
 
-On some Windows 11 computers, Smart App Control blocks the app without a **Run anyway** button, and it blocks `start.bat` too. Then install [Python](https://www.python.org/downloads/), unpack [the ZIP](https://github.com/sebetelist/gmail-cleanup/archive/refs/heads/main.zip), open a terminal in that folder and run `python gmail_cleaner.py`.
+On some Windows 11 computers, Smart App Control blocks the app without a **Run anyway** button. Then run the code itself, as described above.
 
 The app has no window of its own, only the page in your browser. To quit, close that page: the app stops by itself within half a minute.
 
@@ -110,7 +110,7 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 
 ## For developers
 
-The app uses only the Python standard library. `gmail_cleaner.py` starts it, and its code is in the `cleanup` folder, one file for each part of the work: `emails.py` reads emails, `gmail.py` talks to Gmail, `signin.py` signs in, `unsubscribe.py` unsubscribes, `app.py` keeps the list of senders and moves emails, and `server.py` serves the page you see in the browser, which is in `page.html`. What they share is in `common.py`, all English and Russian texts are in `texts.py`, and the check for new versions is in `updates.py`.
+The app uses only the Python standard library. `gmail_cleaner.pyw` starts it, and its code is in the `cleanup` folder, one file for each part of the work: `emails.py` reads emails, `gmail.py` talks to Gmail, `signin.py` signs in, `unsubscribe.py` unsubscribes, `app.py` keeps the list of senders and moves emails, and `server.py` serves the page you see in the browser, which is in `page.html`. What they share is in `common.py`, all English and Russian texts are in `texts.py`, and the check for new versions is in `updates.py`.
 
 `python -m unittest tests` runs the tests. They need neither a mailbox nor the internet, and GitHub runs them on Windows, macOS and Linux after every push. Before a release, change `VERSION` in `cleanup/updates.py`. If you then push the same version as a tag, such as `v1.2.3`, GitHub also publishes a release with the `.exe` and the text from `.github/release-notes.md`.
 
