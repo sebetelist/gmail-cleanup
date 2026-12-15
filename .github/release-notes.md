@@ -1,15 +1,13 @@
 See who floods your Gmail inbox, unsubscribe, and move what you don't need to Trash.
 
-## What's new in 1.1.0
+## What's new in 1.2.0
 
-- No console window any more, only the page in your browser
-- To quit, close the page: the app finishes what it is doing and stops by itself within half a minute
-- The app has an icon, also on the browser tab
-- With Python on Windows, `start.bat` makes a **Gmail Cleanup** shortcut with the icon, and says clearly if Python is missing or the ZIP isn't unpacked
+- The app tells you when a new version is out. `GmailCleanup.exe` can install it with one click, otherwise you get a link
+- Nothing is installed without your click, and the downloaded file is checked before it replaces the old one
+- A note next to the tabs says that archived emails are counted too, so Gmail's own tabs can show fewer
+- A button next to the language switch turns the dark theme on and off, and the app remembers your choice
 
-If you still have 1.0.0, this version also brings the security and reliability fixes of [1.0.1](https://github.com/sebetelist/gmail-cleanup/releases/tag/v1.0.1).
-
-To update, close the app, download the new file and put it in place of the old one. Your Google key stays.
+Version 1.1.0 and older can't update themselves yet: close the app, download the new file and put it in place of the old one. Your Google key stays.
 
 ## Download
 
