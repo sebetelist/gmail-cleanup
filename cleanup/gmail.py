@@ -149,6 +149,11 @@ class Gmail:
             gone.update(set(batch) - set(left))
         return gone
 
+    def store(self, uids, change, what):
+        """Change flags or labels: ("+FLAGS.SILENT", "(\\Seen)") marks emails as read."""
+        for batch in chunks(sorted(uids), MOVE_BATCH):
+            self._ok(self.conn.uid("STORE", uid_set(batch), change, what))
+
 
 class Session:
     """A Gmail connection that recovers from failures.

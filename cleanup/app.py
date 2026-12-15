@@ -356,17 +356,40 @@ class App:
         known[key] = link
         return link
 
+    def _chosen(self, uids, keys, tab, period, test):
+        """Emails ticked one by one, or all emails of the ticked senders in the tab and period, that pass the test."""
+        uids, keys, shown = {int(u) for u in uids}, set(keys), in_view(tab, period)
+        with self.lock:
+            if self.phase != "ready":
+                raise UserError("still_reading")
+            return [u for u, m in self.messages.items() if (u in uids or m["key"] in keys and shown(m)) and test(m)]
+
+    def _change(self, work):
+        """Run an action on the connection that may change the mailbox."""
+        if self.mover is None or self.mover.login is not self.login:
+            self._close_mover()
+            self.mover = Session(self.login, self.uidvalidity, readonly=False)
+        return self.mover.run(work)
+
+    def _update(self, uids, **fields):
+        with self.lock:
+            for uid in self.messages.keys() & set(uids):
+                self.messages[uid].update(fields)
+
+    def mark_read(self, uids, keys, tab="", period=""):
+        with self.trash_lock:
+            chosen = self._chosen(uids, keys, tab, period, lambda m: m["unread"])
+            if chosen:
+                self._change(lambda box: box.store(chosen, "+FLAGS.SILENT", "(\\Seen)"))
+                self._update(chosen, unread=False)
+            return {"done": len(chosen)}
+
     def move(self, uids, keys, place, tab="", period=""):
         """Starred emails stay, even when the whole sender is selected.
 
         Only the sender's emails in the chosen tab and period are moved."""
-        uids, keys, shown = {int(u) for u in uids}, set(keys), in_view(tab, period)
         with self.trash_lock:
-            with self.lock:
-                if self.phase != "ready":
-                    raise UserError("still_reading")
-                chosen = [u for u, m in self.messages.items()
-                          if (u in uids or m["key"] in keys and shown(m)) and not m["starred"]]
+            chosen = self._chosen(uids, keys, tab, period, lambda m: not m["starred"])
             if not chosen:
                 return {"moved": 0, "failed": 0}
             gone, starred = set(), set()
@@ -382,10 +405,7 @@ class App:
                     raise GmailError("not_moved")
 
             try:
-                if self.mover is None or self.mover.login is not self.login:
-                    self._close_mover()
-                    self.mover = Session(self.login, self.uidvalidity, readonly=False)
-                self.mover.run(work)
+                self._change(work)
             except TEMPORARY:
                 if not gone:
                     raise

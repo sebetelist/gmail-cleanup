@@ -193,7 +193,8 @@ class Mailbox(unittest.TestCase):
             4: ("news@shop.example", "promotions", 200 * day, False),
             5: ("test@yahoo.com", "primary", 5 * day, False),
             6: ("test@gmail.com", "primary", 5 * day, False)}
-        mail = self.mail
+        self.stored = []
+        mail, stored = self.mail, self.stored
 
         class Box:
             uidvalidity, count = "1", len(mail)
@@ -209,13 +210,17 @@ class Mailbox(unittest.TestCase):
                     sender, _, ago, starred = mail[uid]
                     message = parse(f"From: {sender}", f"List-Unsubscribe: <https://shop.example/{sender}>",
                                     "List-Unsubscribe-Post: List-Unsubscribe=One-Click")
-                    yield {**message, "uid": uid, "got": now - ago, "date": now - ago, "starred": starred}
+                    yield {**message, "uid": uid, "got": now - ago, "date": now - ago, "starred": starred,
+                           "unread": True}
 
             def search(self, *criteria):
                 return [uid for uid, (*_, starred) in mail.items() if starred]
 
             def move(self, uids, place):
                 return {uid for uid in uids if mail.pop(uid)}
+
+            def store(self, uids, change, what):
+                stored.append((sorted(uids), change, what))
 
             def close(self, broken=False):
                 pass
@@ -245,6 +250,11 @@ class Mailbox(unittest.TestCase):
         self.mail[3] = (*self.mail[3][:3], True)  # starred in Gmail after it was read
         self.app.move([1, 2], ["shop.example"], "trash")
         self.assertEqual(set(self.mail), {2, 3, 5, 6})
+
+    def test_mark_as_read(self):
+        self.assertEqual(self.app.mark_read([5], ["shop.example"], "promotions"), {"done": 4})
+        self.assertEqual(self.app.mark_read([5], ["shop.example"]), {"done": 1})
+        self.assertEqual(self.stored, [([1, 2, 4, 5], "+FLAGS.SILENT", "(\\Seen)"), ([3], "+FLAGS.SILENT", "(\\Seen)")])
 
     def test_unsubscribe(self):
         with patch.object(unsubscribe, "post_one_click", lambda link: "news" in link):
