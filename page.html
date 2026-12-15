@@ -59,7 +59,8 @@ header{display:flex;gap:11px;align-items:center}header b{font-size:19px;letter-s
 #update{display:flex;align-items:center;gap:8px;margin:14px 18px 0;padding:8px 10px 8px 18px;min-height:56px;background:var(--pick);border-radius:12px}#update span{flex:1}
 #update:not([hidden])~#app{height:calc(100vh - 70px)}#update:not([hidden])~#login{margin-top:5vh}
 #limit{padding:12px 18px;background:var(--warn);border-radius:12px}
-#filter{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}#filter select{width:auto;margin-left:auto;background-color:var(--card)}
+#filter{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}#filter select{width:auto;background-color:var(--card)}
+#when{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px 12px;margin-left:auto}
 #tabs{display:flex;flex-wrap:wrap;gap:6px}
 .chip{border-color:transparent;background:none;border-radius:99px;padding:6px 14px;color:var(--dim)}.chip span{font-weight:400;margin-left:4px}
 .chip:hover{background:var(--card);border-color:transparent;color:var(--ink)}
@@ -136,7 +137,7 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
   <header><svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg><b data-t="title"></b><span id="totals" class="dim num"></span><span id="who" class="dim"></span><span class="lang"></span><button id="logout" class="quiet" data-t="logout"></button></header>
   <div id="limit" role="status" hidden></div>
   <div id="filter"><div id="tabs" role="group" data-a="tabs"></div>
-    <select id="period" data-a="period"><option value="30" data-t="p30"></option><option value="365" data-t="p365"></option><option value="1095" data-t="p1095"></option><option value="" data-t="pAll"></option></select></div>
+    <div id="when"><span class="dim small" data-t="archived"></span><select id="period" data-a="period"><option value="30" data-t="p30"></option><option value="365" data-t="p365"></option><option value="1095" data-t="p1095"></option><option value="" data-t="pAll"></option></select></div></div>
   <div id="panes">
   <section class="pane" data-a="senders">
     <div class="bar"><input type="search" id="find" data-p="find">
