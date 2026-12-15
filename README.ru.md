@@ -67,6 +67,8 @@
 </tr>
 </table>
 
+Как всё устроено, со схемами, рассказано в [вики](https://github.com/sebetelist/gmail-cleanup/wiki/Главная).
+
 ## Скачать
 
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). Устанавливать ничего не нужно: положите файл в отдельную папку и дважды щёлкните по нему.

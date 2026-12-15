@@ -67,6 +67,8 @@ No server in the middle: the app talks to Google directly.
 </tr>
 </table>
 
+How it all works, with diagrams, is described in the [wiki](https://github.com/sebetelist/gmail-cleanup/wiki).
+
 ## Download
 
 - **Windows:** [GmailCleanup.exe](https://github.com/sebetelist/gmail-cleanup/releases/latest/download/GmailCleanup.exe). There is nothing to install: put it in its own folder and double-click it.
