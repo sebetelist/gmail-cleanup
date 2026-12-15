@@ -11,10 +11,10 @@ from socket import SO_REUSEADDR, SOL_SOCKET
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
-import updates
-from common import explain, log, tr
-from signin import PasswordLogin
-from texts import TEXTS
+from . import updates
+from .common import explain, log, tr
+from .signin import PasswordLogin
+from .texts import TEXTS
 
 START_WAIT, SIGN_IN_WAIT, CLOSED_WAIT = 300, 900, 20  # seconds without an open page before the app quits
 

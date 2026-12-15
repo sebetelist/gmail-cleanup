@@ -6,8 +6,8 @@ import time
 from datetime import datetime, timedelta
 from ssl import create_default_context
 
-from common import TEMPORARY, GmailError, UserError, log, server_text, tr
-from emails import parse_message
+from .common import TEMPORARY, GmailError, UserError, log, server_text, tr
+from .emails import parse_message
 
 IMAP_HOST = "imap.gmail.com"
 RETRY_PAUSES = (0.3, 2)  # seconds to wait before each retry

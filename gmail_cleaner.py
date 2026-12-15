@@ -17,10 +17,10 @@ from secrets import token_urlsafe
 from threading import Thread
 from webbrowser import open as open_browser
 
-import common
-from app import App
-from common import log, tr
-from server import LocalServer, make_handler
+from cleanup import common
+from cleanup.app import App
+from cleanup.common import log, tr
+from cleanup.server import LocalServer, make_handler
 
 
 def show_error(text):

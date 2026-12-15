@@ -8,9 +8,10 @@ from pathlib import Path
 from socket import gaierror
 from ssl import SSLError
 
-from texts import TEXTS
+from .texts import TEXTS
 
-HERE = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent  # frozen: packed as .exe
+# Settings are kept next to the .exe, or next to gmail_cleaner.py, which is one folder up from here.
+HERE = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 
 language = "en"  # interface language, one of TEXTS
 

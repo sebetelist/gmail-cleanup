@@ -10,13 +10,13 @@ from secrets import token_urlsafe
 from threading import Event, Lock, Thread
 from urllib.parse import urlencode
 
-import common
-from common import HERE, TEMPORARY, GmailError, UserError, explain, log, save_file
-from emails import parse_body, service_key
-from gmail import MOVE_BATCH, Session, chunks
-from signin import GMAIL_SCOPE, GOOGLE_AUTH_URL, GoogleLogin, ask_google, load_client, read_account, store_client
-from texts import TEXTS
-from unsubscribe import find_unsubscribe_link, post_all, send_letters, unsubscribe_mail
+from . import common
+from .common import HERE, TEMPORARY, GmailError, UserError, explain, log, save_file
+from .emails import parse_body, service_key
+from .gmail import MOVE_BATCH, Session, chunks
+from .signin import GMAIL_SCOPE, GOOGLE_AUTH_URL, GoogleLogin, ask_google, load_client, read_account, store_client
+from .texts import TEXTS
+from .unsubscribe import find_unsubscribe_link, post_all, send_letters, unsubscribe_mail
 
 SETTINGS_FILE = HERE / "settings.json"  # language, period and theme
 FETCH_BATCH = 400

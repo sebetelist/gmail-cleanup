@@ -11,7 +11,7 @@ from threading import Thread
 from urllib.parse import unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from common import UserError
+from .common import UserError
 
 SMTP_HOST = "smtp.gmail.com"
 # Emails come from strangers, so these limits keep a hostile one from freezing the app.

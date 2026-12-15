@@ -15,14 +15,8 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import Mock, patch
 
-import app
-import emails
-import gmail
-import server
-import signin
-import unsubscribe
-import updates
-from texts import TEXTS
+from cleanup import app, emails, gmail, server, signin, unsubscribe, updates
+from cleanup.texts import TEXTS
 
 META = b'1 (UID 7 X-GM-MSGID 255 RFC822.SIZE 900 FLAGS (\\Seen) INTERNALDATE " 1-Dec-2026 10:00:00 +0000"'
 
