@@ -101,7 +101,8 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 
 ## Privacy
 
-- The app talks to Google directly. There is no other server.
+- The app talks to Google directly, and your mail goes nowhere else.
+- At the start it asks GitHub whether there is a new version. GitHub sees your IP address, as any website does, but nothing about your mail. Nothing is installed until you click **Update**.
 - Your sign-in is kept in memory only and is gone when you close the app.
 - Two files are saved next to the app: `google_client.json` (your Google key) and `settings.json` (language and period). Don't share `google_client.json`.
 - When you unsubscribe, the app contacts the sender's website or sends them an email from your address.
@@ -109,9 +110,9 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 
 ## For developers
 
-The app uses only the Python standard library. The logic is in `gmail_cleaner.py`, the page you see in the browser is in `page.html`, and all English and Russian texts are in `texts.py`.
+The app uses only the Python standard library. The logic is in `gmail_cleaner.py`, the page you see in the browser is in `page.html`, all English and Russian texts are in `texts.py`, and the check for new versions is in `updates.py`.
 
-`python -m unittest tests` runs the tests. They need neither a mailbox nor the internet, and GitHub runs them on Windows, macOS and Linux after every push. If you push a tag such as `v1.2.3`, GitHub also publishes a release with the `.exe` and the text from `.github/release-notes.md`.
+`python -m unittest tests` runs the tests. They need neither a mailbox nor the internet, and GitHub runs them on Windows, macOS and Linux after every push. Before a release, change `VERSION` in `updates.py`. If you then push the same version as a tag, such as `v1.2.3`, GitHub also publishes a release with the `.exe` and the text from `.github/release-notes.md`.
 
 ## License
 
