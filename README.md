@@ -110,7 +110,7 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 
 ## For developers
 
-The app uses only the Python standard library. The logic is in `gmail_cleaner.py`, the page you see in the browser is in `page.html`, all English and Russian texts are in `texts.py`, and the check for new versions is in `updates.py`.
+The app uses only the Python standard library. `gmail_cleaner.py` starts it, and each part of the work has its own file: `emails.py` reads emails, `gmail.py` talks to Gmail, `signin.py` signs in, `unsubscribe.py` unsubscribes, `app.py` keeps the list of senders and moves emails, and `server.py` serves the page you see in the browser, which is in `page.html`. What they share is in `common.py`, all English and Russian texts are in `texts.py`, and the check for new versions is in `updates.py`.
 
 `python -m unittest tests` runs the tests. They need neither a mailbox nor the internet, and GitHub runs them on Windows, macOS and Linux after every push. Before a release, change `VERSION` in `updates.py`. If you then push the same version as a tag, such as `v1.2.3`, GitHub also publishes a release with the `.exe` and the text from `.github/release-notes.md`.
 

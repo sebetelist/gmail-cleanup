@@ -15,7 +15,12 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import Mock, patch
 
-import gmail_cleaner as app
+import app
+import emails
+import gmail
+import server
+import signin
+import unsubscribe
 import updates
 from texts import TEXTS
 
@@ -23,11 +28,11 @@ META = b'1 (UID 7 X-GM-MSGID 255 RFC822.SIZE 900 FLAGS (\\Seen) INTERNALDATE " 1
 
 
 def parse(*lines, meta=META):
-    return app.parse_message(meta, "\r\n".join([*lines, "", ""]).encode("utf-8", "surrogateescape"))
+    return emails.parse_message(meta, "\r\n".join([*lines, "", ""]).encode("utf-8", "surrogateescape"))
 
 
 def body(kind, text="x", *lines):
-    return app.parse_body("\r\n".join([f"Content-Type: {kind}", *lines, "", text]).encode())
+    return emails.parse_body("\r\n".join([f"Content-Type: {kind}", *lines, "", text]).encode())
 
 
 class Parsing(unittest.TestCase):
@@ -47,7 +52,7 @@ class Parsing(unittest.TestCase):
     def test_subscriptions(self):
         def mail(sender, *headers):
             message = parse(f"From: {sender}", *headers)
-            return {**message, "key": app.service_key(message["addr"])}
+            return {**message, "key": emails.service_key(message["addr"])}
 
         found = app.subscriptions([
             *[mail("teacher@school.example")] * 9,  # letters from a person
@@ -64,9 +69,9 @@ class Parsing(unittest.TestCase):
             "news@mail.shop.example": "shop.example", "news@mail.shop.co.uk": "shop.co.uk",
             "news@shop.or.jp": "shop.or.jp", "test@gmail.com": "test@gmail.com",
             "test@yahoo.co.uk": "test@yahoo.co.uk", "writer@substack.com": "writer@substack.com",
-            "x@...": app.NO_ADDRESS, "": app.NO_ADDRESS,
+            "x@...": emails.NO_ADDRESS, "": emails.NO_ADDRESS,
         }.items():
-            self.assertEqual(app.service_key(address), key)
+            self.assertEqual(emails.service_key(address), key)
 
     def test_attachments_and_pictures(self):
         mail = body("multipart/mixed; boundary=b", "\r\n".join([
@@ -80,7 +85,7 @@ class Parsing(unittest.TestCase):
             "html": 'Привет<img src="data:image/png;base64,AAAA">', "text": "", "files": ["Счёт.pdf"]})
 
     def test_unsubscribe_link_in_the_text(self):
-        find = app.find_unsubscribe_link
+        find = unsubscribe.find_unsubscribe_link
         link = "https://shop.example/leave"
         self.assertEqual(find({"html": f'<a href="https://shop.example">Shop</a> <a href="{link}">Opt out</a>'}), link)
         self.assertEqual(find({"html": f'To unsubscribe, click <a href="{link}">here</a>'}), link)
@@ -116,10 +121,11 @@ class HostileEmails(unittest.TestCase):
                 body(kind, long)
 
     def test_one_odd_email_does_not_stop_the_rest(self):
-        box = object.__new__(app.Gmail)
+        box = object.__new__(gmail.Gmail)
         box.conn = Mock()
         box.conn.uid.return_value = "OK", [(META, b"Subject: one\r\n\r\n"), b")", (META, b"Subject: two\r\n\r\n"), b")"]
-        with patch.multiple(app, parse_sender=Mock(side_effect=[ValueError, ("", ""), ("", "")]), log=Mock()):
+        with patch.object(emails, "parse_sender", Mock(side_effect=[ValueError, ("", ""), ("", "")])), \
+                patch.object(gmail, "log"):
             self.assertEqual([message["subject"] for message in box.fetch([1, 2])], ["", "two"])
 
     def test_random_damage(self):
@@ -153,14 +159,14 @@ class HostileEmails(unittest.TestCase):
             mail = part()
             with self.subTest(headers=lines, body=mail):
                 message = parse(*lines)
-                self.assertTrue(app.service_key(message["addr"]))
-                found = app.parse_body(mail.encode("utf-8", "surrogateescape"))
-                self.assertRegex(app.find_unsubscribe_link(found), "^(https?://.+)?$")
+                self.assertTrue(emails.service_key(message["addr"]))
+                found = emails.parse_body(mail.encode("utf-8", "surrogateescape"))
+                self.assertRegex(unsubscribe.find_unsubscribe_link(found), "^(https?://.+)?$")
                 json.dumps([message, found], ensure_ascii=False).encode("utf-8", "replace")
 
     def test_unsubscribe_letter(self):
         def letter(link):
-            return app.unsubscribe_mail(link, "test@gmail.com")
+            return unsubscribe.unsubscribe_mail(link, "test@gmail.com")
 
         self.assertEqual(letter("mailto:leave@shop.example?subject=code%20123")["Subject"], "code 123")
         self.assertIsNone(letter("mailto:a@shop.example,b@shop.example"))
@@ -170,15 +176,15 @@ class HostileEmails(unittest.TestCase):
 
     def test_one_click_goes_to_public_websites_only(self):
         for host in ("localhost", "127.0.0.1", "192.168.1.1", "10.0.0.1", "169.254.169.254", "[::1]"):
-            self.assertFalse(app.post_one_click(f"https://{host}/"))
-        self.assertFalse(app.post_one_click("http://8.8.8.8/"))
+            self.assertFalse(unsubscribe.post_one_click(f"https://{host}/"))
+        self.assertFalse(unsubscribe.post_one_click("http://8.8.8.8/"))
 
     def test_one_click_does_not_wait_forever(self):
         def post(link):
             return not link.startswith("slow") or time.sleep(600)
 
-        with patch.object(app, "REQUEST_TIME", 0.1), patch.object(app, "post_one_click", post):
-            self.assertEqual(app.post_all([*(f"slow {i}" for i in range(20)), "a", "b", "c"]), {"a", "b", "c"})
+        with patch.object(unsubscribe, "REQUEST_TIME", 0.1), patch.object(unsubscribe, "post_one_click", post):
+            self.assertEqual(unsubscribe.post_all([*(f"slow {i}" for i in range(20)), "a", "b", "c"]), {"a", "b", "c"})
 
 
 class Mailbox(unittest.TestCase):
@@ -223,11 +229,13 @@ class Mailbox(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         files = Path(folder.name, "settings"), Path(folder.name, "key")
-        change = patch.multiple(app, Gmail=Box, SETTINGS_FILE=files[0], CLIENT_FILE=files[1])
-        change.start()
-        self.addCleanup(change.stop)
+        for part, name, value in ((gmail, "Gmail", Box), (app, "SETTINGS_FILE", files[0]),
+                                  (signin, "CLIENT_FILE", files[1])):
+            change = patch.object(part, name, value)
+            change.start()
+            self.addCleanup(change.stop)
         self.app = app.App()
-        self.app.start_scan(app.PasswordLogin("Test@gmail.com", "abcd abcd abcd abcd"))
+        self.app.start_scan(signin.PasswordLogin("Test@gmail.com", "abcd abcd abcd abcd"))
         while self.app.phase == "scanning":
             time.sleep(0.01)
 
@@ -245,7 +253,7 @@ class Mailbox(unittest.TestCase):
         self.assertEqual(set(self.mail), {2, 3, 5, 6})
 
     def test_unsubscribe(self):
-        with patch.object(app, "post_one_click", lambda link: "news" in link):
+        with patch.object(unsubscribe, "post_one_click", lambda link: "news" in link):
             result = self.app.unsubscribe(["shop.example"])
         self.assertEqual({x["addr"]: x["status"] for x in result}, {
             "news@shop.example": "done", "bills@shop.example": "manual"})
@@ -253,8 +261,8 @@ class Mailbox(unittest.TestCase):
     def test_broken_files(self):
         for text in ("", "[]", "null", '{"lang": [], "period": {}}', '{"installed": []}', "[" * 100_000):
             app.SETTINGS_FILE.write_text(text)
-            app.CLIENT_FILE.write_text(text)
-            self.assertEqual((app.load_settings(), app.load_client()),
+            signin.CLIENT_FILE.write_text(text)
+            self.assertEqual((app.load_settings(), signin.load_client()),
                              ({"lang": "en", "period": "365", "theme": ""}, None))
 
     def test_remembers_the_theme(self):
@@ -272,7 +280,7 @@ class LocalPage(unittest.TestCase):
 
     def setUp(self):
         with patch.object(app, "load_client", return_value=None):
-            self.server = app.LocalServer(("127.0.0.1", 0), app.make_handler(app.App(), "k3y"))
+            self.server = server.LocalServer(("127.0.0.1", 0), server.make_handler(app.App(), "k3y"))
         Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -294,12 +302,12 @@ class LocalPage(unittest.TestCase):
 class Quitting(unittest.TestCase):
     def setUp(self):
         for name, seconds in (("START_WAIT", 30), ("SIGN_IN_WAIT", 30), ("CLOSED_WAIT", 1)):
-            patcher = patch.object(app, name, seconds)
+            patcher = patch.object(server, name, seconds)
             patcher.start()
             self.addCleanup(patcher.stop)
         with patch.object(app, "load_client", return_value=None):
             self.app = app.App()
-        self.server = app.LocalServer(("127.0.0.1", 0), app.make_handler(self.app, "k3y"))
+        self.server = server.LocalServer(("127.0.0.1", 0), server.make_handler(self.app, "k3y"))
         self.addCleanup(self.server.server_close)
         self.running = Thread(target=self.server.serve_forever, daemon=True)
         self.running.start()
