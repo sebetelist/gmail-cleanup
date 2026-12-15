@@ -48,7 +48,7 @@ In one click where the mailing list allows it, otherwise you get the link.
 </td>
 <td width="33%" valign="top" align="center">
 <h3>🧹<br>Clean up safely</h3>
-To Trash or Spam, never deleted for good. Starred emails stay.
+To Trash, Spam or Archive, or keep only the newest. Never deleted for good, Undo takes it back, starred emails stay.
 </td>
 </tr>
 <tr>
