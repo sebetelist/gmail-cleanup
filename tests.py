@@ -15,6 +15,7 @@ from threading import Thread
 from unittest.mock import Mock, patch
 
 import gmail_cleaner as app
+import updates
 from texts import TEXTS
 
 META = b'1 (UID 7 X-GM-MSGID 255 RFC822.SIZE 900 FLAGS (\\Seen) INTERNALDATE " 1-Dec-2026 10:00:00 +0000"'
@@ -310,6 +311,35 @@ class Quitting(unittest.TestCase):
         self.assertFalse(self.stops(4), "the user is on Google's page")
         self.app.pending = {}
         self.assertTrue(self.stops(6))
+
+
+class Updates(unittest.TestCase):
+    def setUp(self):
+        self.release = {"tag_name": "v9.0.0"}
+        for name, value in (("latest", None), ("download", lambda url, limit: json.dumps(self.release).encode())):
+            patcher = patch.object(updates, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_offers_only_newer_versions(self):
+        self.assertEqual(updates.check()["version"], "9.0.0")
+        for tag in ("v" + updates.VERSION, "v0.9.0", "v9.0", "v9.0.0/../x", "", None):
+            updates.latest, self.release["tag_name"] = None, tag
+            self.assertEqual(updates.check(), {}, tag)
+        self.assertLess(updates.numbers("v1.9.0"), updates.numbers("v1.10.0"))
+
+    def test_no_internet(self):
+        with patch.object(updates, "download", side_effect=OSError), \
+                patch.object(updates, "urlopen", side_effect=OSError):
+            self.assertEqual(updates.check(), {})
+
+    def test_without_the_api_the_release_page_is_asked(self):
+        page = Mock(url=updates.REPO + "/releases/tag/v9.0.0")
+        page.__enter__ = Mock(return_value=page)
+        page.__exit__ = Mock(return_value=False)
+        with patch.object(updates, "download", side_effect=OSError), \
+                patch.object(updates, "urlopen", return_value=page):
+            self.assertEqual(updates.check(), {"version": "9.0.0", "link": updates.REPO + "/releases/tag/v9.0.0"})
 
 
 class Languages(unittest.TestCase):

@@ -42,6 +42,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from webbrowser import open as open_browser
 
+import updates
 from texts import TEXTS
 
 IMAP_HOST = "imap.gmail.com"
@@ -1307,6 +1308,8 @@ def make_handler(app, token):
             view = query.get("tab", [""])[0], query.get("period", [""])[0]
             if url.path == "/api/open":
                 return self.wait_for_close()
+            if url.path == "/api/update":
+                return self.reply(200, updates.check())
             if url.path == "/api/state":
                 return self.reply(200, app.state(view[0]))
             if url.path == "/api/messages":
