@@ -8,6 +8,7 @@ import random
 import re
 import time
 import unittest
+from hashlib import sha256
 from http.client import HTTPConnection
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -315,17 +316,35 @@ class Quitting(unittest.TestCase):
 
 class Updates(unittest.TestCase):
     def setUp(self):
-        self.release = {"tag_name": "v9.0.0"}
-        for name, value in (("latest", None), ("download", lambda url, limit: json.dumps(self.release).encode())):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.app = Path(folder.name) / "My app.exe"
+        self.app.write_bytes(b"old")
+        self.release = {"tag_name": "v9.0.0", "assets": [
+            {"name": "GmailCleanup.exe", "state": "uploaded", "digest": "sha256:" + sha256(b"new").hexdigest()}]}
+        self.file = b"new"
+        self.start = Mock()
+        self.start.return_value.wait.side_effect = updates.TimeoutExpired("app", 5)  # it keeps running
+        for name, value in (("CAN_INSTALL", True), ("latest", None), ("installed", False), ("cleaning", True),
+                            ("Popen", self.start),
+                            ("download", lambda url, limit: json.dumps(self.release).encode()
+                             if url == updates.LATEST else self.file)):
             patcher = patch.object(updates, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        patcher = patch.object(updates.sys, "executable", str(self.app))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def files(self):
+        return {path.name: path.read_bytes() for path in self.app.parent.iterdir()}
 
     def test_offers_only_newer_versions(self):
         self.assertEqual(updates.check()["version"], "9.0.0")
         for tag in ("v" + updates.VERSION, "v0.9.0", "v9.0", "v9.0.0/../x", "", None):
             updates.latest, self.release["tag_name"] = None, tag
             self.assertEqual(updates.check(), {}, tag)
+            self.assertRaises(ValueError, updates.install)
         self.assertLess(updates.numbers("v1.9.0"), updates.numbers("v1.10.0"))
 
     def test_no_internet(self):
@@ -333,13 +352,57 @@ class Updates(unittest.TestCase):
                 patch.object(updates, "urlopen", side_effect=OSError):
             self.assertEqual(updates.check(), {})
 
-    def test_without_the_api_the_release_page_is_asked(self):
+    def test_without_the_api_only_a_link_is_offered(self):
         page = Mock(url=updates.REPO + "/releases/tag/v9.0.0")
         page.__enter__ = Mock(return_value=page)
         page.__exit__ = Mock(return_value=False)
         with patch.object(updates, "download", side_effect=OSError), \
                 patch.object(updates, "urlopen", return_value=page):
-            self.assertEqual(updates.check(), {"version": "9.0.0", "link": updates.REPO + "/releases/tag/v9.0.0"})
+            self.assertEqual(updates.check(), {"version": "9.0.0", "install": False,
+                                               "link": updates.REPO + "/releases/tag/v9.0.0"})
+        self.assertRaises(ValueError, updates.install)
+
+    def test_only_a_complete_file_is_installed(self):
+        complete = self.release["assets"][0]
+        for asset in ({"state": "starter"}, {"digest": None}, {"name": "GmailCleanup.zip"}):
+            updates.latest, self.release["assets"] = None, [{**complete, **asset}]
+            self.assertFalse(updates.check()["install"], asset)
+            self.assertRaises(ValueError, updates.install)
+
+    def test_installs(self):
+        updates.check()
+        updates.install()
+        self.assertEqual(self.files(), {"My app.exe": b"new", "My app.old": b"old"})
+        self.start.assert_called_once()
+        self.assertEqual(updates.check(), {})  # a second click installs nothing
+        self.assertRaises(ValueError, updates.install)
+        updates.clean_up()
+        self.assertEqual(self.files(), {"My app.exe": b"new"})
+
+    def test_keeps_the_old_app_if_something_fails(self):
+        updates.check()
+        self.file = b"damaged"
+        self.assertRaises(ValueError, updates.install)
+        self.file, self.start.side_effect = b"new", OSError
+        self.assertRaises(OSError, updates.install)
+        self.assertEqual(self.files(), {"My app.exe": b"old"})
+        self.start.side_effect, self.start.return_value.wait.side_effect = None, None  # it quits at once
+        self.assertRaises(OSError, updates.install)
+        self.assertEqual(self.files(), {"My app.exe": b"old"})
+
+    def test_waits_while_an_antivirus_holds_the_file(self):
+        replace, calls = updates.os.replace, []
+
+        def held_once(*paths):
+            calls.append(paths)
+            if len(calls) == 1:
+                raise PermissionError
+            replace(*paths)
+
+        with patch.object(updates.os, "replace", held_once), patch.object(updates.time, "sleep"):
+            updates.check()
+            updates.install()
+        self.assertEqual(self.files(), {"My app.exe": b"new", "My app.old": b"old"})
 
 
 class Languages(unittest.TestCase):

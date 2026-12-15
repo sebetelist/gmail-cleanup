@@ -1331,6 +1331,7 @@ def make_handler(app, token):
             "/api/find": lambda self, data, view: {"link": app.find_link(data["key"])},
             "/api/unsubscribe": lambda self, data, view: app.unsubscribe(data.get("keys", []), *view),
             "/api/logout": lambda self, data, view: app.logout(),
+            "/api/update": lambda self, data, view: updates.install(),
         }
 
         def do_POST(self):

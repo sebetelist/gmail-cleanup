@@ -17,3 +17,5 @@ build/
 dist/
 *.spec
 *.exe
+GmailCleanup.old
+GmailCleanup.new
