@@ -88,7 +88,8 @@ background:light-dark(oklch(.92 .055 var(--h)),oklch(.36 .06 var(--h)));color:li
 .right{text-align:right;flex:none}.big{font-size:18px;font-weight:600;display:block}
 .tag{font-size:12px;border-radius:99px;padding:1px 8px;background:var(--sunk);color:var(--dim);margin-left:7px;font-weight:400}
 .row:hover .tag,.row.on .tag{background:var(--card)}.tag.ok{background:var(--pick);color:var(--accent)}
-.new{font-weight:600}.subj.new::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:8px;vertical-align:1px}
+.new{font-weight:600}
+.dot{flex:none;width:7px;height:7px;margin:0 -4px;border-radius:50%}.dot.on{background:var(--accent)}#tools label{margin-left:-4px}
 .empty{padding:48px 24px;text-align:center;color:var(--dim)}#noService{margin:auto;max-width:330px}#noService .logo{width:76px;height:76px;margin:0 auto 16px;opacity:.3}
 .end{height:1px}
 #reader{display:flex;flex-direction:column;flex:1;min-height:0}#reader .bar+.bar{padding-top:0}#mail{flex:1;border:0;border-top:1px solid var(--line);width:100%;min-height:50vh;background:#fff}
@@ -332,7 +333,7 @@ function drawMessages(){
     const box=el("input",{type:"checkbox",value:m.uid,checked:chosen.has(m.uid),disabled:m.starred,ariaLabel:L.pick(topic(m))});
     box.onchange=()=>{box.checked?chosen.add(m.uid):chosen.delete(m.uid);drawChosen()};
     const link=el("button",{className:"subj cut"+(m.unread?" new":""),title:topic(m)},topic(m));link.onclick=()=>readMail(m);
-    return el("div",{className:"row"},box,el("div",{className:"grow"},link,el("span",{className:"cut small dim"},m.addr+(m.starred?L.starred:""))),
+    return el("div",{className:"row"},box,el("span",{className:"dot"+(m.unread?" on":"")}),el("div",{className:"grow"},link,el("span",{className:"cut small dim"},m.addr+(m.starred?L.starred:""))),
       el("div",{className:"right small dim num"},date(m.date)))});
   if(!rows.length)$("messages").replaceChildren(el("div",{className:"empty"},loading?L.loading:L.nothing));
   drawChosen()}
