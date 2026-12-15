@@ -52,7 +52,9 @@ label.f{display:block;margin-top:16px;font-weight:600}label.f>*{margin-top:6px;f
 #google,.wide{width:100%;margin-top:18px;padding:12px}#google{display:flex;align-items:center;justify-content:center;gap:11px;font-size:16px;margin-bottom:14px}
 #google svg{width:26px;height:26px;padding:5px;background:#fff;border-radius:50%}
 details{border-top:1px solid var(--line);padding:14px 0}details:last-of-type{padding-bottom:0}details[open]{padding-bottom:20px}
-summary{cursor:pointer;font-weight:600;border-radius:6px}summary:hover{color:var(--accent)}li{margin:7px 0}ol{padding-left:22px;margin:14px 0}#login details p{margin:14px 0 0}
+summary{cursor:pointer;font-weight:600;border-radius:6px;list-style:none;display:flex;align-items:center;gap:12px}summary::-webkit-details-marker{display:none}
+summary::before{content:"";flex:none;width:7px;height:7px;margin-left:2px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+details[open]>summary::before{transform:translateY(-2px) rotate(45deg)}summary:hover{color:var(--accent)}li{margin:7px 0}ol{padding-left:22px;margin:14px 0}#login details p{margin:14px 0 0}
 progress{appearance:none;display:block;width:100%;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--sunk);margin:22px 0 14px}
 progress::-webkit-progress-bar{background:var(--sunk)}progress::-webkit-progress-value{background:var(--accent);border-radius:6px;transition:width .3s}
 progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
