@@ -203,7 +203,7 @@ class Mailbox(unittest.TestCase):
                 self.conn = Mock()
 
             def list_uids(self, days):
-                return {uid: tab for uid, (_, tab, _, _) in mail.items()}
+                return {uid: {"tab": tab, "inbox": ago < 100 * day} for uid, (_, tab, ago, _) in mail.items()}
 
             def fetch(self, uids):
                 for uid in uids:
@@ -255,6 +255,12 @@ class Mailbox(unittest.TestCase):
         self.assertEqual(self.app.mark_read([5], ["shop.example"], "promotions"), {"done": 4})
         self.assertEqual(self.app.mark_read([5], ["shop.example"]), {"done": 1})
         self.assertEqual(self.stored, [([1, 2, 4, 5], "+FLAGS.SILENT", "(\\Seen)"), ([3], "+FLAGS.SILENT", "(\\Seen)")])
+
+    def test_archive(self):
+        self.assertEqual(self.app.archive([], ["shop.example"]), {"done": 3})  # the starred one too
+        self.assertEqual(self.app.archive([5, 4], []), {"done": 1})  # 4 is not in Inbox
+        self.assertEqual(self.stored, [([1, 2, 3], "-X-GM-LABELS", "(\\Inbox)"), ([5], "-X-GM-LABELS", "(\\Inbox)")])
+        self.assertEqual([s["inbox"] for s in self.app.state()["services"]], [0, 0])
 
     def test_unsubscribe(self):
         with patch.object(unsubscribe, "post_one_click", lambda link: "news" in link):

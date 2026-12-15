@@ -153,6 +153,7 @@ def make_handler(app, token):
             "/api/trash": lambda self, data, view: app.move(data.get("uids", []), data.get("keys", []), "trash", *view),
             "/api/spam": lambda self, data, view: app.move(data.get("uids", []), data.get("keys", []), "spam", *view),
             "/api/read": lambda self, data, view: app.mark_read(data.get("uids", []), data.get("keys", []), *view),
+            "/api/archive": lambda self, data, view: app.archive(data.get("uids", []), data.get("keys", []), *view),
             "/api/find": lambda self, data, view: {"link": app.find_link(data["key"])},
             "/api/unsubscribe": lambda self, data, view: app.unsubscribe(data.get("keys", []), *view),
             "/api/logout": lambda self, data, view: app.logout(),

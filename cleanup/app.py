@@ -212,7 +212,7 @@ class App:
                 else:
                     self.phase, self.login = "login", None
 
-    def _fetch_all(self, session, login, missing, tabs):
+    def _fetch_all(self, session, login, missing, known):
         """Read emails over several connections: Gmail is slow, but serves them all at once."""
         queue, stop, own = deque(chunks(missing, FETCH_BATCH)), Event(), self.address.lower()
 
@@ -230,7 +230,7 @@ class App:
                 found = {m["uid"]: m for m in fresh if m["addr"] != own}
                 for message in found.values():
                     message["key"] = service_key(message["addr"])
-                    message["tab"] = tabs[message["uid"]]
+                    message.update(known[message["uid"]])  # its tab and whether it is in Inbox
                 with self.lock:
                     if stop.is_set():
                         return
@@ -292,6 +292,7 @@ class App:
             "count": len(group),
             "unread": sum(m["unread"] for m in group),
             "starred": sum(m["starred"] for m in group),
+            "inbox": sum(m["inbox"] for m in group),
             "size": sum(m["size"] for m in group),
             "last": latest["date"],
             "bulk": subscription,
@@ -307,7 +308,7 @@ class App:
         shown = in_view(tab, period)
         with self.lock:
             group = [m for m in self.messages.values() if m["key"] == key and shown(m)]
-        fields = ("uid", "gid", "size", "unread", "starred", "addr", "subject", "date")
+        fields = ("uid", "gid", "size", "unread", "starred", "inbox", "addr", "subject", "date")
         group.sort(key=lambda m: m["date"], reverse=True)
         return [{f: m[f] for f in fields} for m in group]
 
@@ -376,13 +377,21 @@ class App:
             for uid in self.messages.keys() & set(uids):
                 self.messages[uid].update(fields)
 
-    def mark_read(self, uids, keys, tab="", period=""):
+    def _clear(self, field, change, what, uids, keys, tab, period):
+        """Turn off "unread" or "inbox" for the chosen emails that have it, in Gmail and here."""
         with self.trash_lock:
-            chosen = self._chosen(uids, keys, tab, period, lambda m: m["unread"])
+            chosen = self._chosen(uids, keys, tab, period, lambda m: m[field])
             if chosen:
-                self._change(lambda box: box.store(chosen, "+FLAGS.SILENT", "(\\Seen)"))
-                self._update(chosen, unread=False)
+                self._change(lambda box: box.store(chosen, change, what))
+                self._update(chosen, **{field: False})
             return {"done": len(chosen)}
+
+    def mark_read(self, uids, keys, tab="", period=""):
+        return self._clear("unread", "+FLAGS.SILENT", "(\\Seen)", uids, keys, tab, period)
+
+    def archive(self, uids, keys, tab="", period=""):
+        """Starred emails are archived too: they stay in All Mail, and with their star."""
+        return self._clear("inbox", "-X-GM-LABELS", "(\\Inbox)", uids, keys, tab, period)
 
     def move(self, uids, keys, place, tab="", period=""):
         """Starred emails stay, even when the whole sender is selected.

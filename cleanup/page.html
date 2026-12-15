@@ -161,7 +161,7 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
       <label><input type="checkbox" id="onlyBulk"><span data-t="onlyBulk"></span></label></div>
     <div class="list" id="services"></div>
     <div class="bar"><span id="pickedText"></span><button id="unsubServices" data-t="unsub"></button><button id="spamServices" data-t="toSpam"></button><button id="trashServices" class="main" data-t="toTrash"></button></div>
-    <div class="bar more"><button id="readServices" class="quiet" data-t="markRead"></button></div>
+    <div class="bar more"><button id="readServices" class="quiet" data-t="markRead"></button><button id="archiveServices" class="quiet" data-t="toArchive"></button></div>
   </section>
   <section class="pane" data-a="emails">
     <div class="empty" id="noService">
@@ -179,7 +179,7 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
       <div class="bar"><div class="grow"><h2 id="mailSubject"></h2><span class="dim small" id="mailInfo"></span><div class="small" id="mailFiles"></div></div></div>
       <div class="empty" id="mailWait" role="status"></div>
     </div>
-    <div class="bar" id="foot" hidden><span class="grow dim" id="msgText"></span><button id="readMessages" class="quiet" data-t="markRead"></button><button id="trashMessages" class="main" data-t="toTrash"></button></div>
+    <div class="bar" id="foot" hidden><span class="grow dim" id="msgText"></span><button id="readMessages" class="quiet" data-t="markRead"></button><button id="archiveMessages" class="quiet" data-t="toArchive"></button><button id="trashMessages" class="main" data-t="toTrash"></button></div>
   </section></div>
 </div>
 
@@ -305,9 +305,9 @@ function drawServices(){
   if(!rows.length)$("services").replaceChildren(el("div",{className:"empty"},services.length?L.nothing:L.noMail));
   drawPicked()}
 
-function pickedStats(){const l=services.filter(s=>picked.has(s.key));return{n:l.length,count:l.reduce((a,s)=>a+s.count-s.starred,0),starred:l.reduce((a,s)=>a+s.starred,0),unsub:l.reduce((a,s)=>a+(s.unsub||(s.search?1:0)),0),unread:l.reduce((a,s)=>a+s.unread,0)}}
+function pickedStats(){const l=services.filter(s=>picked.has(s.key));return{n:l.length,count:l.reduce((a,s)=>a+s.count-s.starred,0),starred:l.reduce((a,s)=>a+s.starred,0),unsub:l.reduce((a,s)=>a+(s.unsub||(s.search?1:0)),0),unread:l.reduce((a,s)=>a+s.unread,0),inbox:l.reduce((a,s)=>a+s.inbox,0)}}
 function drawPicked(){const p=pickedStats();$("period").disabled=busy;$("trashServices").disabled=$("spamServices").disabled=busy||!p.count;$("unsubServices").disabled=busy||!p.unsub;
-  $("readServices").disabled=busy||!p.unread;
+  $("readServices").disabled=busy||!p.unread;$("archiveServices").disabled=busy||!p.inbox;
   $("pickedText").textContent=p.n?people(p.n)+"\n"+letters(p.count):L.pickHint}
 
 // Clear the old list at once, so that another sender's emails can't be ticked.
@@ -356,7 +356,8 @@ function drawMessages(){
 function drawChosen(){const can=visible().filter(m=>!m.starred),on=can.filter(m=>chosen.has(m.uid)).length;
   $("all").checked=can.length>0&&on==can.length;$("all").indeterminate=on>0&&on<can.length;$("all").disabled=!can.length;
   $("msgText").textContent=chosen.size?L.picked(chosen.size):L.readHint;$("trashMessages").disabled=busy||!chosen.size;
-  $("readMessages").disabled=busy||!messages.some(m=>chosen.has(m.uid)&&m.unread)}
+  const some=field=>messages.some(m=>chosen.has(m.uid)&&m[field]);
+  $("readMessages").disabled=busy||!some("unread");$("archiveMessages").disabled=busy||!some("inbox")}
 
 // mailNote is shown in place of the email: "opening", "empty" or an error text.
 function drawMailInfo(){
@@ -410,7 +411,8 @@ async function move(place,body,count,note=""){
   const say=L.places[place];
   if(busy||!await confirmAsk(say.ask(count),say.about+note,place=="trash"?L.toTrash:L.toSpam))return;
   act("/api/"+place,body,L.moving,r=>{for(const k of body.keys||[])picked.delete(k);return say.done+letters(r.moved)+(r.failed?L.failed(r.failed):"")})}
-const markRead=body=>busy||act("/api/read",body,L.saving,r=>L.readDone(r.done));
+// "read" or "archive": nothing to confirm, these change only how Gmail shows the emails.
+const mark=(what,body)=>busy||act("/api/"+what,body,L.saving,r=>L[what+"Done"](r.done));
 
 async function unsubscribe(keys,count){
   if(busy||!await confirmAsk(L.askUnsub(count),L.aboutUnsub,L.unsub))return;
@@ -454,8 +456,8 @@ const starNote=n=>n?L.keepStars(n):"";
 for(const place of ["trash","spam"])$(place+"Services").onclick=()=>{const p=pickedStats();move(place,{keys:[...picked]},p.count,pickedNames()+starNote(p.starred))};
 $("spamOne").onclick=()=>{const s=services.find(x=>x.key==current);move("spam",{keys:[current]},s.count-s.starred,starNote(s.starred))};
 $("trashMessages").onclick=()=>move("trash",{uids:[...chosen]},chosen.size);
-$("readServices").onclick=()=>markRead({keys:[...picked]});
-$("readMessages").onclick=()=>markRead({uids:[...chosen]});
+for(const what of ["read","archive"]){
+  $(what+"Services").onclick=()=>mark(what,{keys:[...picked]});$(what+"Messages").onclick=()=>mark(what,{uids:[...chosen]})}
 for(const n of document.querySelectorAll(".lang"))for(const [id,{language:name}] of Object.entries(TEXTS)){
   const b=el("button",{type:"button",lang:id,title:name,ariaLabel:name},id.toUpperCase());b.onclick=()=>setLang(id);n.append(b)}
 // The app has no window of its own: it quits when no page keeps this request open.
