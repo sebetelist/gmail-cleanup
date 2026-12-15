@@ -430,6 +430,16 @@ class App:
                 self.last = (self.login, place, (since, moved))
             return {"moved": len(gone), "failed": len(set(chosen) - starred - gone)}
 
+    def keep_latest(self, keys, count, tab="", period=""):
+        """Move to Trash all but the newest emails of each chosen sender in the tab and period."""
+        keys, shown, groups = set(keys), in_view(tab, period), {}
+        with self.lock:
+            for uid, m in self.messages.items():
+                if m["key"] in keys and shown(m):
+                    groups.setdefault(m["key"], []).append((m["date"], uid))
+        old = [uid for group in groups.values() for _, uid in sorted(group, reverse=True)[max(1, int(count)):]]
+        return self.move(old, [], "trash")
+
     def undo(self):
         """Take back the last move to Trash or Spam, archiving or marking as read. Only once."""
         with self.trash_lock:

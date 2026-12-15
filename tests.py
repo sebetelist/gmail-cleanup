@@ -274,6 +274,11 @@ class Mailbox(unittest.TestCase):
         self.assertEqual(self.stored, [([1, 2, 3], "-X-GM-LABELS", "(\\Inbox)"), ([5], "-X-GM-LABELS", "(\\Inbox)")])
         self.assertEqual([s["inbox"] for s in self.app.state()["services"]], [0, 0])
 
+    def test_keep_the_newest(self):
+        self.assertEqual(self.app.keep_latest(["shop.example"], 3, "promotions"), {"moved": 0, "failed": 0})
+        self.assertEqual(self.app.keep_latest(["shop.example"], 2), {"moved": 2, "failed": 0})
+        self.assertEqual(set(self.mail), {2, 3, 5, 6})  # 3 and the starred 2 are the newest, 1 and 4 went
+
     def test_undo(self):
         self.app.move([1, 3, 4], [], "trash")
         del self.trash[3]  # deleted from Trash for good

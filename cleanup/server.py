@@ -154,6 +154,7 @@ def make_handler(app, token):
             "/api/spam": lambda self, data, view: app.move(data.get("uids", []), data.get("keys", []), "spam", *view),
             "/api/read": lambda self, data, view: app.mark_read(data.get("uids", []), data.get("keys", []), *view),
             "/api/archive": lambda self, data, view: app.archive(data.get("uids", []), data.get("keys", []), *view),
+            "/api/keep": lambda self, data, view: app.keep_latest(data.get("keys", []), data.get("count", 1), *view),
             "/api/undo": lambda self, data, view: app.undo(),
             "/api/find": lambda self, data, view: {"link": app.find_link(data["key"])},
             "/api/unsubscribe": lambda self, data, view: app.unsubscribe(data.get("keys", []), *view),
