@@ -12,9 +12,10 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 button,input,select{font:inherit;color:inherit}
-button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 15px;cursor:pointer;font-weight:600;
+button,.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 15px;cursor:pointer;font-weight:600;
 white-space:nowrap;transition:background .12s,border-color .12s}
-button:hover{border-color:var(--accent);background:var(--pick)}button:active{transform:translateY(1px)}
+button:hover,.btn:hover{border-color:var(--accent);background:var(--pick)}
+.btn{color:var(--ink);text-decoration:none}.btn::after{content:" \2197";font-weight:400;color:var(--dim)}button:active{transform:translateY(1px)}
 .main{background:var(--accent);color:var(--on);border-color:var(--accent)}.main:hover{background:var(--deep);border-color:var(--deep)}
 button:disabled,button:disabled:hover{background:var(--sunk);border-color:transparent;color:light-dark(#8b9891,#66756e);cursor:default;transform:none}
 .quiet{background:none;border-color:transparent;color:var(--dim)}
@@ -161,7 +162,7 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
     <div class="list" id="messages"></div>
     <div id="reader" hidden>
       <div class="bar"><button id="back" class="quiet" data-t="back"></button><span class="grow"></span><button id="pics" data-t="pictures" hidden></button>
-        <a id="inGmail" target="_blank" rel="noreferrer noopener" data-t="inGmail"></a><button id="trashOne" class="main" data-t="toTrash"></button></div>
+        <a id="inGmail" class="btn" target="_blank" rel="noreferrer noopener" data-t="inGmail"></a><button id="trashOne" class="main" data-t="toTrash"></button></div>
       <div class="bar"><div class="grow"><h2 id="mailSubject"></h2><span class="dim small" id="mailInfo"></span><div class="small" id="mailFiles"></div></div></div>
       <div class="empty" id="mailWait" role="status"></div>
     </div>
