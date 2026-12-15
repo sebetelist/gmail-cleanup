@@ -47,15 +47,14 @@ class Gmail:
     """One connection to the mailbox with the All Mail folder open."""
 
     def __init__(self, login, readonly=True):
-        self.conn = open_connection()
+        self.conn, self.readonly = open_connection(), readonly
         try:
             login.imap(self.conn)
             folders = self._folders()
-            self.folders = {"trash": folders.get("\\trash"), "spam": folders.get("\\junk")}
-            if "\\all" not in folders or not self.folders["trash"]:
+            self.folders = {"all": folders.get("\\all"), "trash": folders.get("\\trash"), "spam": folders.get("\\junk")}
+            if not self.folders["all"] or not self.folders["trash"]:
                 raise UserError("no_folders")
-            self.count = int(self._ok(self.conn.select(folders["\\all"], readonly=readonly))[0] or 0)
-            self.uidvalidity = self.conn.response("UIDVALIDITY")[1]
+            self.uidvalidity = self.open("all")
         except BaseException:
             self.close(broken=True)
             raise
@@ -87,6 +86,40 @@ class Gmail:
                 for flag in match.group(1).decode().lower().split():
                     result[flag] = match.group(2).decode()
         return result
+
+    def folder(self, place):
+        if not self.folders[place]:
+            raise UserError("no_spam_folder")
+        return self.folders[place]
+
+    def open(self, place):
+        """Open a folder and return its UIDVALIDITY: while it stays the same, emails keep their numbers."""
+        self.count = int(self._ok(self.conn.select(self.folder(place), readonly=self.readonly))[0] or 0)
+        return self.conn.response("UIDVALIDITY")[1]
+
+    def uidnext(self, place):
+        """Emails that come to the folder from now on get this number or a bigger one."""
+        data = self._ok(self.conn.status(self.folder(place), "(UIDNEXT)"))
+        return int(re.search(rb"UIDNEXT (\d+)", data[0])[1])
+
+    def gids(self, since):
+        """Gmail's ID and the number of each email in the open folder, from number since on."""
+        found = {}
+        for line in self._ok(self.conn.uid("FETCH", f"{since}:*", "(X-GM-MSGID)")) if self.count else ():
+            gid = re.search(rb"X-GM-MSGID (\d+)", line) if isinstance(line, bytes) else None
+            uid = gid and re.search(rb"UID (\d+)", line)
+            if uid:
+                found[int(gid[1])] = int(uid[1])
+        return found
+
+    def restore(self, place, since, gids):
+        """Move emails back to Inbox from Trash or Spam, where they got numbers from since on."""
+        self.open(place)
+        found = self.gids(since)
+        for batch in chunks(sorted(found[g] for g in gids if g in found), MOVE_BATCH):
+            self._ok(self.conn.uid("MOVE", uid_set(batch), "INBOX"))
+        if self.open("all") != self.uidvalidity:
+            raise UserError("renumbered")
 
     def search(self, *criteria):
         data = self._ok(self.conn.uid("SEARCH", *criteria))
@@ -137,12 +170,10 @@ class Gmail:
 
     def move(self, uids, place):
         """Move emails to Trash or Spam and return the IDs of those that really moved."""
-        if not self.folders[place]:
-            raise UserError("no_spam_folder")
         gone = set()
         for batch in chunks(sorted(uids), MOVE_BATCH):
             ids = uid_set(batch)
-            self._ok(self.conn.uid("MOVE", ids, self.folders[place]))
+            self._ok(self.conn.uid("MOVE", ids, self.folder(place)))
             left = self.search("UID", ids)
             if left and place == "trash":
                 self._ok(self.conn.uid("STORE", uid_set(left), "+X-GM-LABELS", "(\\Trash)"))

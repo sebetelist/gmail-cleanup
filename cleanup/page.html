@@ -106,7 +106,7 @@ background:light-dark(oklch(.92 .055 var(--h)),oklch(.36 .06 var(--h)));color:li
 dialog{border:0;border-radius:20px;box-shadow:0 24px 70px -12px #0007;background:var(--card);color:var(--ink);width:min(440px,100% - 32px);padding:28px}
 dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)}dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:26px}
 #reportList{max-height:45vh;overflow:auto;padding-left:20px;margin:12px 0 0}#reportList li{margin:7px 0;overflow-wrap:anywhere}
-#toast{position:fixed;z-index:2;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;max-width:90vw;box-shadow:var(--lift)}
+#toast{position:fixed;z-index:2;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;max-width:90vw;box-shadow:var(--lift);display:flex;align-items:center;gap:16px}#toast button{padding:4px 12px}
 @media(prefers-reduced-motion:no-preference){dialog[open],#toast{animation:rise .18s ease-out}@keyframes rise{from{opacity:0;translate:0 10px}}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important}progress::-webkit-progress-bar{animation-duration:6s!important}}
 @media(max-width:800px){#app,#update:not([hidden])~#app{height:auto;min-height:100vh;padding:12px}#panes{grid-template-columns:minmax(0,1fr);grid-template-rows:74vh auto}#panes>.pane+.pane{min-height:60vh}
@@ -227,7 +227,10 @@ async function api(path,body){
 function el(tag,props={},...kids){const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n}
 const date=t=>t?format().date.format(t*1000):L.noDate;
 const label=key=>key=="?"?L.noAddress:key,topic=m=>m.subject||L.noSubject;
-function toast(text){$("toast").textContent=text;$("toast").hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").hidden=true,6000)}
+// undo: what the Undo button in the note does, if it has one.
+function toast(text,undo){const t=$("toast");t.replaceChildren(text);t.hidden=false;clearTimeout(toastTimer);
+  if(undo)t.append(el("button",{type:"button",className:"main",onclick:undo},L.undo));
+  toastTimer=setTimeout(()=>t.hidden=true,undo?15000:6000)}
 function show(id){for(const x of ["login","scan","app"])$(x).hidden=x!=id}
 
 async function refresh(){
@@ -401,12 +404,14 @@ function confirmAsk(title,text,action){
   // The close event is not used: it comes late and could cancel the next question.
   return new Promise(done=>{const end=answer=>{$("ask").close();done(answer)};
     $("yes").onclick=()=>end(true);$("no").onclick=()=>end(false);$("ask").oncancel=e=>{e.preventDefault();end(false)}})}
-// Every change in the mailbox goes through here and ends with a note on what was done.
-async function act(path,body,working,done){
+// Every change in the mailbox goes through here and ends with a note on what was done, which can undo it.
+async function act(path,body,working,done,undoable=true){
   busy=true;drawPicked();drawMessages();toast(working);clearTimeout(toastTimer);
-  let text;
-  try{text=done(await api(path,{...body,tab,period}))}catch(e){text=e.message}
-  await refresh();busy=false;drawPicked();drawMessages();toast(text)}
+  let text,undo;
+  try{const r=await api(path,{...body,tab,period});text=done(r);if(undoable&&(r.moved||r.done))undo=undoLast}
+  catch(e){text=e.message}
+  await refresh();busy=false;drawPicked();drawMessages();toast(text,undo)}
+const undoLast=()=>busy||act("/api/undo",{},L.undoing,r=>L.undone(r.done)+(r.failed?L.notUndone(r.failed):""),false);
 async function move(place,body,count,note=""){
   const say=L.places[place];
   if(busy||!await confirmAsk(say.ask(count),say.about+note,place=="trash"?L.toTrash:L.toSpam))return;

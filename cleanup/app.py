@@ -88,6 +88,7 @@ class App:
         self.uidvalidity = None
         self.reader, self.reader_lock = None, Lock()  # connection for opening emails
         self.mover = None  # connection for moving emails, guarded by trash_lock
+        self.last = None  # the last change, to undo it: (login, what, details), guarded by trash_lock
         self.client = load_client()
         self.pending = {}  # Google sign-ins in progress: state -> (verifier, address)
 
@@ -384,6 +385,7 @@ class App:
             if chosen:
                 self._change(lambda box: box.store(chosen, change, what))
                 self._update(chosen, **{field: False})
+                self.last = (self.login, field, (change, what, chosen))
             return {"done": len(chosen)}
 
     def mark_read(self, uids, keys, tab="", period=""):
@@ -402,6 +404,7 @@ class App:
             if not chosen:
                 return {"moved": 0, "failed": 0}
             gone, starred = set(), set()
+            since = self._change(lambda box: box.uidnext(place))  # the moved emails get numbers from here on
 
             def work(box):
                 # Emails may have been starred since they were read, so check again.
@@ -421,11 +424,39 @@ class App:
                 # Some emails moved: the result says how many did and how many are left.
             finally:
                 with self.lock:
-                    for uid in gone:
-                        self.messages.pop(uid, None)
+                    moved = [self.messages.pop(uid) for uid in gone & self.messages.keys()]
                     for uid in starred & self.messages.keys():
                         self.messages[uid]["starred"] = True
+                self.last = (self.login, place, (since, moved))
             return {"moved": len(gone), "failed": len(set(chosen) - starred - gone)}
+
+    def undo(self):
+        """Take back the last move to Trash or Spam, archiving or marking as read. Only once."""
+        with self.trash_lock:
+            with self.lock:
+                if self.phase != "ready":
+                    raise UserError("still_reading")
+            last, self.last = self.last, None
+            if not last or last[0] is not self.login:  # nothing done yet, or it was another mailbox
+                return {"done": 0, "failed": 0}
+            _, what, details = last
+            if what in ("unread", "inbox"):
+                change, flag, uids = details
+                opposite = ("-" if change[0] == "+" else "+") + change[1:]
+                self._change(lambda box: box.store(uids, opposite, flag))
+                self._update(uids, **{what: True})
+                return {"done": len(uids), "failed": 0}
+            since, moved = details[0], {int(m["gid"], 16): m for m in details[1]}  # by Gmail's ID: it stays
+            start = self._change(lambda box: box.uidnext("all"))
+            self._change(lambda box: box.restore(what, since, moved))
+            found = self._change(lambda box: box.gids(start))  # the emails that came back have new numbers
+            back = {uid: {**moved[gid], "uid": uid} for gid, uid in found.items() if gid in moved}
+            archived = [uid for uid, m in back.items() if not m["inbox"]]
+            if archived:  # they came back to Inbox
+                self._change(lambda box: box.store(archived, "-X-GM-LABELS", "(\\Inbox)"))
+            with self.lock:
+                self.messages.update(back)
+            return {"done": len(back), "failed": len(moved) - len(back)}
 
     def unsubscribe(self, keys, tab="", period=""):
         """Unsubscribe from the chosen senders. Returns a link where it has to be done by hand."""

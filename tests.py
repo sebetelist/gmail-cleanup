@@ -193,8 +193,8 @@ class Mailbox(unittest.TestCase):
             4: ("news@shop.example", "promotions", 200 * day, False),
             5: ("test@yahoo.com", "primary", 5 * day, False),
             6: ("test@gmail.com", "primary", 5 * day, False)}
-        self.stored = []
-        mail, stored = self.mail, self.stored
+        self.stored, self.trash = [], {}
+        mail, stored, trash = self.mail, self.stored, self.trash
 
         class Box:
             uidvalidity, count = "1", len(mail)
@@ -210,14 +210,26 @@ class Mailbox(unittest.TestCase):
                     sender, _, ago, starred = mail[uid]
                     message = parse(f"From: {sender}", f"List-Unsubscribe: <https://shop.example/{sender}>",
                                     "List-Unsubscribe-Post: List-Unsubscribe=One-Click")
-                    yield {**message, "uid": uid, "got": now - ago, "date": now - ago, "starred": starred,
-                           "unread": True}
+                    yield {**message, "uid": uid, "gid": format(uid + 1000, "x"), "got": now - ago, "date": now - ago,
+                           "starred": starred, "unread": True}
 
             def search(self, *criteria):
                 return [uid for uid, (*_, starred) in mail.items() if starred]
 
             def move(self, uids, place):
-                return {uid for uid in uids if mail.pop(uid)}
+                trash.update((uid, mail.pop(uid)) for uid in uids)
+                return set(uids)
+
+            def uidnext(self, place):
+                return 100
+
+            def restore(self, place, since, gids):  # an email comes back with its number + 100
+                for gid in gids:
+                    if gid - 1000 in trash:
+                        mail[gid - 900] = trash.pop(gid - 1000)
+
+            def gids(self, since):
+                return {uid + 900: uid for uid in mail if uid >= since}
 
             def store(self, uids, change, what):
                 stored.append((sorted(uids), change, what))
@@ -261,6 +273,19 @@ class Mailbox(unittest.TestCase):
         self.assertEqual(self.app.archive([5, 4], []), {"done": 1})  # 4 is not in Inbox
         self.assertEqual(self.stored, [([1, 2, 3], "-X-GM-LABELS", "(\\Inbox)"), ([5], "-X-GM-LABELS", "(\\Inbox)")])
         self.assertEqual([s["inbox"] for s in self.app.state()["services"]], [0, 0])
+
+    def test_undo(self):
+        self.app.move([1, 3, 4], [], "trash")
+        del self.trash[3]  # deleted from Trash for good
+        self.assertEqual(self.app.undo(), {"done": 2, "failed": 1})
+        self.assertEqual(set(self.mail), {2, 5, 6, 101, 104})
+        self.assertEqual(self.stored, [([104], "-X-GM-LABELS", "(\\Inbox)")])  # 4 was not in Inbox
+        self.assertEqual({m["uid"] for m in self.app.list_messages("shop.example")}, {2, 101, 104})
+        self.assertEqual(self.app.undo(), {"done": 0, "failed": 0})  # only once
+        self.app.mark_read([5], [])
+        self.assertEqual(self.app.undo(), {"done": 1, "failed": 0})
+        self.assertEqual(self.stored[-1], ([5], "-FLAGS.SILENT", "(\\Seen)"))
+        self.assertTrue(self.app.list_messages("test@yahoo.com")[0]["unread"])
 
     def test_unsubscribe(self):
         with patch.object(unsubscribe, "post_one_click", lambda link: "news" in link):
