@@ -56,6 +56,8 @@ progress:indeterminate::-webkit-progress-bar{background:linear-gradient(90deg,tr
 
 #app{display:flex;flex-direction:column;gap:12px;height:100vh;padding:14px 18px 18px}
 header{display:flex;gap:11px;align-items:center}header b{font-size:19px;letter-spacing:-.01em}#who{margin-left:auto;overflow:hidden;text-overflow:ellipsis}
+#update{display:flex;align-items:center;gap:8px;margin:14px 18px 0;padding:8px 10px 8px 18px;min-height:56px;background:var(--pick);border-radius:12px}#update span{flex:1}
+#update:not([hidden])~#app{height:calc(100vh - 70px)}#update:not([hidden])~#login{margin-top:5vh}
 #limit{padding:12px 18px;background:var(--warn);border-radius:12px}
 #filter{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}#filter select{width:auto;margin-left:auto;background-color:var(--card)}
 #tabs{display:flex;flex-wrap:wrap;gap:6px}
@@ -92,11 +94,13 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
 #toast{position:fixed;z-index:2;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;max-width:90vw;box-shadow:var(--lift)}
 @media(prefers-reduced-motion:no-preference){dialog[open],#toast{animation:rise .18s ease-out}@keyframes rise{from{opacity:0;translate:0 10px}}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important}progress::-webkit-progress-bar{animation-duration:6s!important}}
-@media(max-width:800px){#app{height:auto;min-height:100vh;padding:12px}#panes{grid-template-columns:minmax(0,1fr);grid-template-rows:74vh auto}#panes>.pane+.pane{min-height:60vh}
+@media(max-width:800px){#app,#update:not([hidden])~#app{height:auto;min-height:100vh;padding:12px}#panes{grid-template-columns:minmax(0,1fr);grid-template-rows:74vh auto}#panes>.pane+.pane{min-height:60vh}
 #totals{display:none}#tabs{width:100%;flex-wrap:nowrap;overflow:auto;scrollbar-width:none}.chip{flex:none}#who{display:none}header .lang{margin-left:auto}#login,#scan{margin-top:16px;padding:24px}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="var(--accent)"/>
 <path d="M8 12.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z" fill="var(--on)"/><path d="m12.5 16.8 3.3 3.2 6-6" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+
+<div id="update" role="status" hidden><span></span><button class="main"></button><button class="quiet" data-t="updateLater"></button></div>
 
 <main id="login" hidden>
   <div class="top"><svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg><span class="lang"></span></div>
@@ -178,12 +182,14 @@ const size=b=>b<1048576?L.kb(Math.max(1,Math.round(b/1024))):L.mb(format()[b<1e7
 const write=(text,values)=>text.replace(/\{(\w*)\}/g,(_,what)=>{const x=values.shift();return what=="number"?num(x):what?count(x,what):x});
 const ready=x=>typeof x!="string"?Object.fromEntries(Object.entries(x).map(([k,v])=>[k,ready(v)])):x.includes("{")?(...values)=>write(x,values):x;
 const links=text=>text.split(/\[(.+?)\]\((.+?)\)/).map((x,i,all)=>i%3==1?el("a",{href:all[i+1],target:"_blank",rel:"noreferrer noopener"},x):i%3?"":x);
-let lang="__LANG__",L;
+let lang="__LANG__",L,update={},updating="";
+const gone=new AbortController(); // the new version has started, this page is finished
 function drawText(){
   L=ready(TEXTS[lang]);document.documentElement.lang=lang;document.title=L.title;
   for(const n of document.querySelectorAll("[data-t]"))n.replaceChildren(...links(L[n.dataset.t]));
   for(const n of document.querySelectorAll("[data-a]"))n.ariaLabel=L[n.dataset.a];
   for(const n of document.querySelectorAll("[data-p]"))n.placeholder=n.ariaLabel=L[n.dataset.p];
+  drawUpdate();
   for(const n of document.querySelectorAll(".lang"))for(const b of n.children)b.ariaPressed=String(b.lang==lang)}
 async function setLang(to){
   lang=to;drawText();drawMailInfo();
@@ -193,6 +199,7 @@ let services=[],messages=[],current=null,account="",busy=false,reading=null,mail
 const picked=new Set(),chosen=new Set();
 
 async function api(path,body){
+  if(gone.signal.aborted)return new Promise(()=>{});
   let r;
   try{r=await fetch(path,{method:body?"POST":"GET",headers:{"X-Token":token},body:body&&JSON.stringify(body)})}
   catch{throw Error(L.closed)}
@@ -424,6 +431,18 @@ $("trashMessages").onclick=()=>move("trash",{uids:[...chosen]},chosen.size);
 for(const n of document.querySelectorAll(".lang"))for(const [id,{language:name}] of Object.entries(TEXTS)){
   const b=el("button",{type:"button",lang:id,title:name,ariaLabel:name},id.toUpperCase());b.onclick=()=>setLang(id);n.append(b)}
 // The app has no window of its own: it quits when no page keeps this request open.
-async function stayOpen(){for(;;){try{await (await fetch("/api/open",{headers:{"X-Token":token}})).text()}catch{}await new Promise(r=>setTimeout(r,2000))}}
-drawText();refresh();stayOpen();
+async function stayOpen(){while(!gone.signal.aborted){try{await (await fetch("/api/open",{headers:{"X-Token":token},signal:gone.signal})).text()}catch{}await new Promise(r=>setTimeout(r,2000))}}
+
+function drawUpdate(){
+  const [text,button,later]=$("update").children;$("update").hidden=!update.version;if(!update.version)return;
+  text.textContent=updating?L[updating]:update.install?L.updateAsk(update.version):L.updateLink(update.version);
+  button.hidden=later.hidden=updating=="updateWait";button.textContent=update.install&&!updating?L.updateNow:L.updateOpen;
+  button.onclick=update.install&&!updating?installUpdate:()=>open(update.link,"_blank","noreferrer");
+  later.onclick=()=>{update={};drawUpdate()}}
+async function installUpdate(){
+  if(busy)return toast(L.updateBusy);
+  updating="updateWait";drawUpdate();
+  try{await api("/api/update",{})}catch{updating="updateFailed";drawUpdate();return}
+  gone.abort();document.body.replaceChildren(el("main",{id:"login"},el("h1",{},L.updateDone),el("p",{className:"dim"},L.updateDoneText)))}
+drawText();refresh();stayOpen();api("/api/update").then(x=>{update=x;drawUpdate()}).catch(()=>{});
 </script></body></html>
