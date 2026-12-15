@@ -231,7 +231,7 @@ def parse_message(meta, header_bytes):
         "date": parse_date(raw.get("date")) or got,
         "got": got,
         "unsub": parse_unsubscribe(raw.get("list-unsubscribe"), raw.get("list-unsubscribe-post")),
-        "bulk": "list-unsubscribe" in raw or "list-id" in raw,
+        "list": "list-unsubscribe" in raw or "list-id" in raw,  # sent to a mailing list
     }
 
 
@@ -803,6 +803,13 @@ def in_view(tab="", period=""):
     return lambda m: tab in ("", m["tab"]) and (m["got"] or m["date"] or since) >= since
 
 
+def subscriptions(messages):
+    """Senders of mailing lists. One such email is enough, as in Gmail: a person who also sends newsletters counts.
+
+    Unlike Gmail's "Manage subscriptions", lists that went quiet long ago count too: their emails are still there."""
+    return {m["key"] for m in messages if m["list"]}
+
+
 def common_name(group, default):
     """The name a sender uses most often."""
     names = Counter(m["name"] for m in group if m["name"])
@@ -1002,16 +1009,17 @@ class App:
             period = self.period if period is None else period
             result = {"phase": self.phase, "error": self.error, "done": self.done, "total": self.total,
                       "address": self.address, "google": bool(self.client), "limited": self.limited, "period": period}
-            messages = []
+            messages, subscribed = [], set()
             if self.phase == "ready":
                 messages = list(filter(in_view("", period), self.messages.values()))
+                subscribed = subscriptions(self.messages.values())  # in any tab and period
                 self.failure = None  # reporting an error once is enough
         result["tabs"] = Counter(m["tab"] for m in messages)
         groups = {}
         for message in messages:
             if tab in ("", message["tab"]):
                 groups.setdefault(message["key"], []).append(message)
-        result["services"] = [self._summary(key, group) for key, group in groups.items()]
+        result["services"] = [self._summary(key, group, key in subscribed) for key, group in groups.items()]
         return result
 
     def _unsubscribe_targets(self, group):
@@ -1022,7 +1030,7 @@ class App:
                 targets.setdefault(message["addr"], message)
         return targets
 
-    def _summary(self, key, group):
+    def _summary(self, key, group, subscription):
         latest = max(group, key=lambda m: m["date"])
         targets = self._unsubscribe_targets(group)
         return {
@@ -1033,7 +1041,7 @@ class App:
             "starred": sum(m["starred"] for m in group),
             "size": sum(m["size"] for m in group),
             "last": latest["date"],
-            "bulk": sum(m["bulk"] for m in group) * 2 >= len(group),
+            "bulk": subscription,
             "unsub": len(targets.keys() - self.unsubscribed),
             # No unsubscribe header, but the text may have a link. Not checked for people.
             "search": not targets and "@" not in key and not self.found.get(key) == "",

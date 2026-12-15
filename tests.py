@@ -44,6 +44,18 @@ class Parsing(unittest.TestCase):
             "link": "https://shop.example/u", "mail": "mailto:u@shop.example", "oneclick": True})
         self.assertFalse(message["unread"] or message["starred"])
 
+    def test_subscriptions(self):
+        def mail(sender, *headers):
+            message = parse(f"From: {sender}", *headers)
+            return {**message, "key": app.service_key(message["addr"])}
+
+        found = app.subscriptions([
+            *[mail("teacher@school.example")] * 9,  # letters from a person
+            mail("teacher@school.example", "List-Unsubscribe: <https://school.example/u>"),  # and one newsletter
+            mail("news@forum.example", "List-Id: <talk.forum.example>"),
+            mail("test@gmail.com")])
+        self.assertEqual(found, {"school.example", "forum.example"})
+
     def test_date_before_1970(self):
         self.assertLess(parse("From: a@shop.example", meta=META.replace(b" 1-Dec-2026", b"31-Dec-1969"))["got"], 0)
 
