@@ -242,7 +242,13 @@ class Mailbox(unittest.TestCase):
         for text in ("", "[]", "null", '{"lang": [], "period": {}}', '{"installed": []}', "[" * 100_000):
             app.SETTINGS_FILE.write_text(text)
             app.CLIENT_FILE.write_text(text)
-            self.assertEqual((app.load_settings(), app.load_client()), ({"lang": "en", "period": "365"}, None))
+            self.assertEqual((app.load_settings(), app.load_client()),
+                             ({"lang": "en", "period": "365", "theme": ""}, None))
+
+    def test_remembers_the_theme(self):
+        for asked, kept in (("dark", "dark"), ("light", "light"), ("purple", ""), ("", ""), ('"><script>', "")):
+            self.app.set_theme(asked)
+            self.assertEqual(app.load_settings()["theme"], kept)
 
 
 class LocalPage(unittest.TestCase):

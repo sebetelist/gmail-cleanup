@@ -52,7 +52,7 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GMAIL_SCOPE = "https://mail.google.com/"
 HERE = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent  # frozen: packed as .exe
 CLIENT_FILE = HERE / "google_client.json"
-SETTINGS_FILE = HERE / "settings.json"  # language and period
+SETTINGS_FILE = HERE / "settings.json"  # language, period and theme
 RETRY_PAUSES = (0.3, 2)  # seconds to wait before each retry
 FETCH_BATCH = 400
 SCAN_CONNECTIONS = 4  # Gmail allows up to 15
@@ -90,6 +90,7 @@ SECOND_LEVEL = set((
 ).split())
 
 PERIODS = {"": None, "30": 30, "365": 365, "1095": 1095}  # how many days to look back
+THEMES = ("", "light", "dark")  # "" follows the system
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 TABS = ("promotions", "social", "updates", "forums")  # Gmail tabs, the rest is "primary"
 FOLDER_LIMITS = (1000, 2000, 5000, 10000)  # the limits offered in Gmail settings
@@ -767,10 +768,10 @@ def send_letters(login, letters):
 # ---------- app state ----------
 
 def load_settings():
-    settings = {"lang": "en", "period": "365"}
+    settings = {"lang": "en", "period": "365", "theme": ""}
     try:
         saved = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-        for name, known in (("lang", TEXTS), ("period", PERIODS)):
+        for name, known in (("lang", TEXTS), ("period", PERIODS), ("theme", THEMES)):
             if saved.get(name) in known:
                 settings[name] = saved[name]
     except (OSError, ValueError, TypeError, AttributeError, RecursionError):
@@ -840,6 +841,9 @@ class App:
         global language
         language = lang if lang in TEXTS else "en"
         self.save_settings(lang=language)
+
+    def set_theme(self, theme):
+        self.save_settings(theme=theme if theme in THEMES else "")
 
     def save_client(self, data):
         self.client = check_client(data)
@@ -1295,7 +1299,8 @@ def make_handler(app, token):
                 policy = (f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; "
                           "connect-src 'self'; img-src data: https:; base-uri 'none'; form-action 'none'; "
                           "frame-ancestors 'none'")
-                page = PAGE.replace("__NONCE__", nonce).replace("__LANG__", app.settings["lang"])
+                page = (PAGE.replace("__NONCE__", nonce).replace("__LANG__", app.settings["lang"])
+                        .replace("__THEME__", app.settings["theme"]))
                 return self.reply(200, page.encode(), "text/html; charset=utf-8",
                                   [("Content-Security-Policy", policy)])
             if url.path == "/oauth" and self.local():
@@ -1325,6 +1330,7 @@ def make_handler(app, token):
             "/api/google": lambda self, data, view: {"url": app.google_url(self.redirect_uri())},
             "/api/client": lambda self, data, view: app.save_client(data),
             "/api/lang": lambda self, data, view: app.set_language(data["lang"]),
+            "/api/theme": lambda self, data, view: app.set_theme(data["theme"]),
             "/api/period": lambda self, data, view: app.set_period(data["period"]),
             "/api/trash": lambda self, data, view: app.move(data.get("uids", []), data.get("keys", []), "trash", *view),
             "/api/spam": lambda self, data, view: app.move(data.get("uids", []), data.get("keys", []), "spam", *view),

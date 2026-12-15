@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>Gmail</title>
+<html data-theme="__THEME__"><head><meta charset="utf-8"><title>Gmail</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='56' fill='%230a7352'/%3E%3Crect x='32' y='56' width='192' height='144' rx='18' fill='%23fff'/%3E%3Cpath d='m78 128 34 34 64-66' fill='none' stroke='%230a7352' stroke-width='30' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 :root{color-scheme:light dark;--bg:light-dark(#e8efeb,#0e1412);--card:light-dark(#fff,#18201d);--sunk:light-dark(#f2f6f4,#212b27);
 --ink:light-dark(#14231d,#e5ede9);--dim:light-dark(#56655e,#9aaaa3);--line:light-dark(#dce5e0,#2c3833);
 --accent:light-dark(#0a7352,#62d0a8);--deep:light-dark(#085c42,#7fe0bc);--on:light-dark(#fff,#08211a);--pick:light-dark(#e3f3eb,#1d352c);
@@ -39,6 +40,9 @@ h1{font-size:28px;line-height:1.2;letter-spacing:-.02em;margin:0 0 10px}h2{font-
 
 #login,#scan{width:min(460px,100% - 32px);margin:9vh auto 40px;background:var(--card);border-radius:24px;box-shadow:var(--lift);padding:34px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px}.top .logo{width:56px;height:56px}
+.pick{display:inline-flex;flex:none;align-items:center;gap:6px}
+.mode{display:grid;place-items:center;padding:7px;border-color:transparent;background:none;color:var(--dim)}.mode svg{width:18px;height:18px}
+.mode:hover{border-color:transparent;background:light-dark(#14231d12,#ffffff14);color:var(--ink)}
 .lang{display:inline-flex;flex:none;padding:3px;border-radius:10px;background:light-dark(#14231d12,#ffffff14)}
 .lang button{border:0;background:none;padding:4px 10px;border-radius:7px;font-size:13px;color:var(--dim)}
 .lang button:hover{color:var(--ink)}.lang button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px #0003}
@@ -96,15 +100,15 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
 @media(prefers-reduced-motion:no-preference){dialog[open],#toast{animation:rise .18s ease-out}@keyframes rise{from{opacity:0;translate:0 10px}}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important}progress::-webkit-progress-bar{animation-duration:6s!important}}
 @media(max-width:800px){#app,#update:not([hidden])~#app{height:auto;min-height:100vh;padding:12px}#panes{grid-template-columns:minmax(0,1fr);grid-template-rows:74vh auto}#panes>.pane+.pane{min-height:60vh}
-#totals{display:none}#tabs{width:100%;flex-wrap:nowrap;overflow:auto;scrollbar-width:none}.chip{flex:none}#who{display:none}header .lang{margin-left:auto}#login,#scan{margin-top:16px;padding:24px}}
+#totals{display:none}#tabs{width:100%;flex-wrap:nowrap;overflow:auto;scrollbar-width:none}.chip{flex:none}#who{display:none}header .pick{margin-left:auto}#login,#scan{margin-top:16px;padding:24px}}
 </style></head><body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="var(--accent)"/>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol><symbol id="sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></symbol><symbol id="mark" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="var(--accent)"/>
 <path d="M8 12.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z" fill="var(--on)"/><path d="m12.5 16.8 3.3 3.2 6-6" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
 
 <div id="update" role="status" hidden><span></span><button class="main"></button><button class="quiet" data-t="updateLater"></button></div>
 
 <main id="login" hidden>
-  <div class="top"><svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg><span class="lang"></span></div>
+  <div class="top"><svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg><span class="pick"><button type="button" class="mode"><svg aria-hidden="true"><use href="#moon"/></svg></button><span class="lang"></span></span></div>
   <h1 data-t="title"></h1>
   <p class="dim" data-t="intro"></p>
   <p id="loginErr" class="err" role="alert"></p>
@@ -130,11 +134,11 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
   </details>
 </main>
 
-<div id="scan" hidden><div class="top"><svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg><span class="lang"></span></div>
+<div id="scan" hidden><div class="top"><svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg><span class="pick"><button type="button" class="mode"><svg aria-hidden="true"><use href="#moon"/></svg></button><span class="lang"></span></span></div>
   <h1 data-t="reading"></h1><progress id="bar"></progress><p id="scanText" class="dim num" role="status"></p></div>
 
 <div id="app" hidden>
-  <header><svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg><b data-t="title"></b><span id="totals" class="dim num"></span><span id="who" class="dim"></span><span class="lang"></span><button id="logout" class="quiet" data-t="logout"></button></header>
+  <header><svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg><b data-t="title"></b><span id="totals" class="dim num"></span><span id="who" class="dim"></span><span class="pick"><button type="button" class="mode"><svg aria-hidden="true"><use href="#moon"/></svg></button><span class="lang"></span></span><button id="logout" class="quiet" data-t="logout"></button></header>
   <div id="limit" role="status" hidden></div>
   <div id="filter"><div id="tabs" role="group" data-a="tabs"></div>
     <div id="when"><span class="dim small" data-t="archived"></span><select id="period" data-a="period"><option value="30" data-t="p30"></option><option value="365" data-t="p365"></option><option value="1095" data-t="p1095"></option><option value="" data-t="pAll"></option></select></div></div>
@@ -190,7 +194,7 @@ function drawText(){
   for(const n of document.querySelectorAll("[data-t]"))n.replaceChildren(...links(L[n.dataset.t]));
   for(const n of document.querySelectorAll("[data-a]"))n.ariaLabel=L[n.dataset.a];
   for(const n of document.querySelectorAll("[data-p]"))n.placeholder=n.ariaLabel=L[n.dataset.p];
-  drawUpdate();
+  drawUpdate();drawTheme();
   for(const n of document.querySelectorAll(".lang"))for(const b of n.children)b.ariaPressed=String(b.lang==lang)}
 async function setLang(to){
   lang=to;drawText();drawMailInfo();
@@ -433,6 +437,17 @@ for(const n of document.querySelectorAll(".lang"))for(const [id,{language:name}]
   const b=el("button",{type:"button",lang:id,title:name,ariaLabel:name},id.toUpperCase());b.onclick=()=>setLang(id);n.append(b)}
 // The app has no window of its own: it quits when no page keeps this request open.
 async function stayOpen(){while(!gone.signal.aborted){try{await (await fetch("/api/open",{headers:{"X-Token":token},signal:gone.signal})).text()}catch{}await new Promise(r=>setTimeout(r,2000))}}
+
+// The theme follows the system until the user picks one. The server remembers it.
+let theme=document.documentElement.dataset.theme;
+const systemDark=matchMedia("(prefers-color-scheme: dark)"),isDark=()=>theme?theme=="dark":systemDark.matches;
+function drawTheme(){
+  for(const b of document.querySelectorAll(".mode")){b.title=b.ariaLabel=isDark()?L.toLight:L.toDark;b.querySelector("use").setAttribute("href",isDark()?"#sun":"#moon")}}
+async function switchTheme(){
+  theme=isDark()?"light":"dark";document.documentElement.dataset.theme=theme;drawTheme();
+  try{await api("/api/theme",{theme})}catch(e){toast(e.message)}}
+systemDark.onchange=drawTheme;
+for(const b of document.querySelectorAll(".mode"))b.onclick=switchTheme;
 
 function drawUpdate(){
   const [text,button,later]=$("update").children;$("update").hidden=!update.version;if(!update.version)return;
