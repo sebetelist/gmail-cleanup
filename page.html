@@ -15,10 +15,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI Var
 button,input,select{font:inherit;color:inherit}
 button,.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 15px;cursor:pointer;font-weight:600;
 white-space:nowrap;transition:background .12s,border-color .12s}
-button:hover,.btn:hover{border-color:var(--accent);background:var(--pick)}
+button:not(:disabled):hover,.btn:hover{border-color:var(--accent);background:var(--pick)}
 .btn{color:var(--ink);text-decoration:none}.btn::after{content:" \2197";font-weight:400;color:var(--dim)}button:active{transform:translateY(1px)}
-.main{background:var(--accent);color:var(--on);border-color:var(--accent)}.main:hover{background:var(--deep);border-color:var(--deep)}
-button:disabled,button:disabled:hover{background:var(--sunk);border-color:transparent;color:light-dark(#8b9891,#66756e);cursor:default;transform:none}
+.main{background:var(--accent);color:var(--on);border-color:var(--accent)}.main:not(:disabled):hover{background:var(--deep);border-color:var(--deep)}
+button:disabled{opacity:.45;cursor:default;transform:none}
 .quiet{background:none;border-color:transparent;color:var(--dim)}
 input[type=text],input[type=email],input[type=password],input[type=search],input[type=file],select{background-color:var(--sunk);
 border:1px solid transparent;border-radius:10px;padding:9px 12px;width:100%;transition:border-color .12s}
@@ -111,7 +111,7 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
 @media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important}progress::-webkit-progress-bar{animation-duration:6s!important}}
 @media(max-width:800px){#app,#update:not([hidden])~#app{height:auto;min-height:100vh;padding:12px}#panes{grid-template-columns:minmax(0,1fr);grid-template-rows:74vh auto}#panes>.pane+.pane{min-height:60vh}
 #totals{display:none}#tabs{width:100%;flex-wrap:nowrap;overflow:auto;scrollbar-width:none}.chip{flex:none}#who{display:none}header .pick{margin-left:auto}#login,#scan{margin-top:16px;padding:24px}}
-@media(max-width:500px){.sep{display:block;font-size:0}}
+@media(max-width:500px){.sep{display:block;font-size:0}#pickedText{flex-basis:100%}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol><symbol id="sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></symbol><symbol id="mark" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="var(--accent)"/>
 <path d="M8 12.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z" fill="var(--on)"/><path d="m12.5 16.8 3.3 3.2 6-6" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
@@ -160,7 +160,7 @@ dialog p{margin:12px 0 0}dialog::backdrop{background:light-dark(#14231d66,#000a)
       <option value="size" data-t="bySize"></option><option value="last" data-t="byLast"></option></select>
       <label><input type="checkbox" id="onlyBulk"><span data-t="onlyBulk"></span></label></div>
     <div class="list" id="services"></div>
-    <div class="bar"><span class="dim" id="pickedText"></span><button id="unsubServices" data-t="unsub"></button><button id="spamServices" data-t="toSpam"></button><button id="trashServices" class="main" data-t="toTrash"></button></div>
+    <div class="bar"><span id="pickedText"></span><button id="unsubServices" data-t="unsub"></button><button id="spamServices" data-t="toSpam"></button><button id="trashServices" class="main" data-t="toTrash"></button></div>
   </section>
   <section class="pane" data-a="emails">
     <div class="empty" id="noService">
