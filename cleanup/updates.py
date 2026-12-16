@@ -10,7 +10,7 @@ from subprocess import Popen, TimeoutExpired
 from threading import Lock, Thread
 from urllib.request import Request, urlopen
 
-VERSION = "1.2.0"  # the tag of a release must be the same, GitHub checks it
+VERSION = "1.3.0"  # the tag of a release must be the same, GitHub checks it
 REPO = "https://github.com/sebetelist/gmail-cleanup"
 LATEST = "https://api.github.com/repos/sebetelist/gmail-cleanup/releases/latest"
 FILE = "GmailCleanup.exe"
