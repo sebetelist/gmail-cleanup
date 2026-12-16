@@ -421,10 +421,12 @@ async function move(place,body,count,note=""){
   if(busy||!await confirmAsk(say.ask(count),say.about+note,place=="trash"?L.toTrash:L.toSpam))return;
   act("/api/"+place,body,L.moving,moved(place,body.keys))}
 async function keepLatest(){
-  const keys=[...picked];$("keepRow").hidden=false;
-  const yes=await confirmAsk(L.keepAsk,L.keepAbout+pickedNames(),L.toTrash),count=Math.floor($("keepCount").value);
-  $("keepRow").hidden=true;
-  if(yes&&count>0)act("/api/keep",{keys,count},L.moving,moved("trash",keys))}
+  const keys=[...picked],count=()=>Math.floor($("keepCount").value);$("keepRow").hidden=false;
+  // Without a number the button would do nothing, so it can't be pressed.
+  ($("keepCount").oninput=()=>$("yes").disabled=!(count()>0))();
+  const yes=await confirmAsk(L.keepAsk,L.keepAbout+pickedNames(),L.toTrash);
+  $("keepRow").hidden=true;$("yes").disabled=false;
+  if(yes)act("/api/keep",{keys,count:count()},L.moving,moved("trash",keys))}
 // "read" or "archive": nothing to confirm, these change only how Gmail shows the emails.
 const mark=(what,body)=>busy||act("/api/"+what,body,L.saving,r=>L[what+"Done"](r.done));
 
