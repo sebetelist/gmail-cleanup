@@ -48,7 +48,7 @@ In one click where the mailing list allows it, otherwise you get the link.
 </td>
 <td width="33%" valign="top" align="center">
 <h3>🧹<br>Clean up safely</h3>
-To Trash, Spam or Archive, or keep only the newest. Never deleted for good, Undo takes it back, starred emails stay.
+Mark as read, archive, move to Trash or Spam, or keep only the newest. Nothing is deleted for good, Undo takes back the last step, and starred emails never go to Trash or Spam.
 </td>
 </tr>
 <tr>
@@ -106,7 +106,7 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 - The app talks to Google directly, and your mail goes nowhere else.
 - At the start it asks GitHub whether there is a new version. GitHub sees your IP address, as any website does, but nothing about your mail. Nothing is installed until you click **Update**.
 - Your sign-in is kept in memory only and is gone when you close the app.
-- Two files are saved next to the app: `google_client.json` (your Google key) and `settings.json` (language and period). Don't share `google_client.json`.
+- Two files are saved next to the app: `google_client.json` (your Google key) and `settings.json` (language, period and theme). Don't share `google_client.json`.
 - When you unsubscribe, the app contacts the sender's website or sends them an email from your address.
 - To take back the access you gave, remove it on the [connections page](https://myaccount.google.com/connections) of your Google account, or delete the [app password](https://myaccount.google.com/apppasswords).
 
@@ -114,7 +114,7 @@ Turn on [2-Step Verification](https://myaccount.google.com/security), create an 
 
 The app uses only the Python standard library. `gmail_cleaner.pyw` starts it, and its code is in the `cleanup` folder, one file for each part of the work: `emails.py` reads emails, `gmail.py` talks to Gmail, `signin.py` signs in, `unsubscribe.py` unsubscribes, `app.py` keeps the list of senders and moves emails, and `server.py` serves the page you see in the browser. The page is in the `page` folder: `index.html` holds its parts, `style.css` how it looks and `script.js` what it does. What they share is in `common.py`, all English and Russian texts are in `texts.py`, and the check for new versions is in `updates.py`.
 
-`python -m unittest tests` runs the tests. They need neither a mailbox nor the internet, and GitHub runs them on Windows, macOS and Linux after every push. Before a release, change `VERSION` in `cleanup/updates.py`. If you then push the same version as a tag, such as `v1.2.3`, GitHub also publishes a release with the `.exe` and the text from `.github/release-notes.md`.
+`python -m unittest tests` runs the tests. They need neither a mailbox nor the internet, and GitHub runs them on Windows, macOS and Linux after every push to `main`. Before a release, change `VERSION` in `cleanup/updates.py`. If you then push the same version as a tag, such as `v1.2.3`, GitHub also publishes a release with the `.exe` and the text from `.github/release-notes.md`.
 
 ## License
 
