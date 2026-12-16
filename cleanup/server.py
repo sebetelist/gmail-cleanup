@@ -134,11 +134,11 @@ def make_handler(app, token):
             if url.path == "/api/update":
                 return self.reply(200, updates.check())
             if url.path == "/api/state":
-                return self.reply(200, app.state(view[0]))
+                return self.answer(lambda: app.state(view[0]))
             if url.path == "/api/messages":
-                return self.reply(200, app.list_messages(query.get("key", [""])[0], *view))
+                return self.answer(lambda: app.list_messages(query.get("key", [""])[0], *view))
             if url.path == "/api/search":
-                return self.reply(200, app.search_subjects(query.get("q", [""])[0], *view))
+                return self.answer(lambda: app.search_subjects(query.get("q", [""])[0], *view))
             if url.path == "/api/message":
                 return self.answer(lambda: app.read_message(int(query.get("uid", ["0"])[0])))
             self.reply(404, {"error": tr("not_found")})

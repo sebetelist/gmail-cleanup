@@ -349,6 +349,14 @@ class LocalPage(unittest.TestCase):
         self.assertEqual(self.ask("/api/state", **{"X-Token": "k3y", "Host": "website.example"}).status, 403)
         self.assertEqual(json.load(self.ask("/api/state", **{"X-Token": "k3y"}))["phase"], "login")
 
+    def test_a_failure_is_explained(self):
+        for path in ("/api/state", "/api/messages", "/api/search"):
+            with patch.object(app.App, "state", side_effect=RuntimeError), \
+                    patch.object(app.App, "list_messages", side_effect=RuntimeError), \
+                    patch.object(app.App, "search_subjects", side_effect=RuntimeError):
+                answer = self.ask(path, **{"X-Token": "k3y"})
+                self.assertEqual((answer.status, "error" in json.load(answer)), (400, True))
+
     def test_page(self):
         page = self.ask("/?t=k3y")
         self.assertEqual(page.status, 200)
