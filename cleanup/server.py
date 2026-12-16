@@ -114,13 +114,15 @@ def make_handler(app, token):
             query = parse_qs(url.query)
             if url.path == "/" and self.allowed(query.get("t", [""])[0]):
                 nonce = token_urlsafe(16)
-                policy = (f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; "
+                policy = (f"default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'nonce-{nonce}'; "
                           "connect-src 'self'; img-src data: https:; base-uri 'none'; form-action 'none'; "
                           "frame-ancestors 'none'")
                 page = (PAGE.replace("__NONCE__", nonce).replace("__LANG__", app.settings["lang"])
                         .replace("__THEME__", app.settings["theme"]))
                 return self.reply(200, page.encode(), "text/html; charset=utf-8",
                                   [("Content-Security-Policy", policy)])
+            if url.path in FILES and self.local():  # how the page looks and what it does: nothing secret
+                return self.reply(200, *FILES[url.path])
             if url.path == "/oauth" and self.local():
                 state, code, error = (query.get(x, [""])[0] for x in ("state", "code", "error"))
                 following = app.google_return(state, code, error, self.redirect_uri())
@@ -179,6 +181,10 @@ def make_handler(app, token):
     return Handler
 
 
-# The page, with the texts put in. In the packed app the file is unpacked next to the code.
-PAGE = Path(__file__).with_name("page.html").read_text(encoding="utf-8").replace(
-    "__TEXTS__", json.dumps({lang: texts["page"] for lang, texts in TEXTS.items()}, ensure_ascii=False))
+# The page is in the page folder. In the packed app the folder is unpacked next to the code.
+FOLDER = Path(__file__).with_name("page")
+# The texts are put in the page. Escaped "<" can't end the script element that holds them.
+PAGE = (FOLDER / "index.html").read_text(encoding="utf-8").replace("__TEXTS__", json.dumps(
+    {lang: texts["page"] for lang, texts in TEXTS.items()}, ensure_ascii=False).replace("<", "\\u003c"))
+FILES = {"/style.css": ((FOLDER / "style.css").read_bytes(), "text/css; charset=utf-8"),
+         "/script.js": ((FOLDER / "script.js").read_bytes(), "text/javascript; charset=utf-8")}

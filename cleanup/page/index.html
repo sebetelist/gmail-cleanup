@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<!-- The page of the app. Its look is in style.css, what it does is in script.js.
+     Texts are not here: elements with data-t get theirs from texts.py, in the chosen language.
+     The app fills in __LANG__, __THEME__, __TEXTS__ and __NONCE__ before sending the page. -->
+<html lang="__LANG__" data-theme="__THEME__">
+<head>
+  <meta charset="utf-8">
+  <title>Gmail</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='56' fill='%230a7352'/%3E%3Crect x='32' y='56' width='192' height='144' rx='18' fill='%23fff'/%3E%3Cpath d='m78 128 34 34 64-66' fill='none' stroke='%230a7352' stroke-width='30' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+  <script id="texts" type="application/json">__TEXTS__</script>
+  <script nonce="__NONCE__" src="/script.js" defer></script>
+</head>
+<body>
+
+<!-- Pictures used several times: the moon and sun of the theme button and the logo -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="moon" viewBox="0 0 24 24">
+    <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="sun" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>
+    </g>
+  </symbol>
+  <symbol id="mark" viewBox="0 0 34 34">
+    <rect width="34" height="34" rx="10" fill="var(--accent)"/>
+    <path d="M8 12.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z" fill="var(--on)"/>
+    <path d="m12.5 16.8 3.3 3.2 6-6" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
+<!-- A new version: its text, the button to install it and "Later" -->
+<div id="update" role="status" hidden>
+  <span></span>
+  <button class="main"></button>
+  <button class="quiet" data-t="updateLater"></button>
+</div>
+
+<!-- Screen 1: signing in -->
+<main id="login" hidden>
+  <div class="top">
+    <svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg>
+    <span class="pick">
+      <button type="button" class="mode"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+      <span class="lang"></span>
+    </span>
+  </div>
+  <h1 data-t="title"></h1>
+  <p class="dim" data-t="intro"></p>
+  <p id="loginErr" class="err" role="alert"></p>
+  <button class="main" id="google">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+      <path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24 24 0 0 0 0 21.56l7.98-6.19z"/>
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+    </svg>
+    <span data-t="google"></span>
+  </button>
+  <p id="warn" class="dim small" data-t="warn" hidden></p>
+
+  <!-- Setting up Google sign-in: the user's own key from Google Cloud -->
+  <details id="setup">
+    <summary data-t="setup"></summary>
+    <p class="small dim" data-t="setupWhy"></p>
+    <ol>
+      <li data-t="step1"></li>
+      <li data-t="step2"></li>
+      <li data-t="step3"></li>
+      <li data-t="step4"></li>
+      <li data-t="step5"></li>
+    </ol>
+    <label class="f"><span data-t="jsonFile"></span><input type="file" id="clientFile" accept=".json,application/json"></label>
+    <form id="clientForm">
+      <label class="f"><span data-t="orId"></span><input type="text" id="clientId" required autocomplete="off" spellcheck="false"></label>
+      <label class="f">Client secret<input type="password" id="clientSecret" autocomplete="off"></label>
+      <button class="wide" data-t="save"></button>
+    </form>
+  </details>
+
+  <!-- Signing in with an app password instead -->
+  <details>
+    <summary data-t="passLogin"></summary>
+    <form id="passForm">
+      <label class="f"><span data-t="address"></span><input type="email" id="address" required autocomplete="off"></label>
+      <label class="f"><span data-t="password"></span><input type="password" id="password" required autocomplete="off"></label>
+      <button class="wide" data-t="signIn"></button>
+    </form>
+    <p class="small dim" data-t="passNote"></p>
+  </details>
+</main>
+
+<!-- Screen 2: reading the mail, with a progress bar -->
+<div id="scan" hidden>
+  <div class="top">
+    <svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg>
+    <span class="pick">
+      <button type="button" class="mode"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+      <span class="lang"></span>
+    </span>
+  </div>
+  <h1 data-t="reading"></h1>
+  <progress id="bar"></progress>
+  <p id="scanText" class="dim num" role="status"></p>
+</div>
+
+<!-- Screen 3: the senders on the left, the emails of the open one on the right -->
+<div id="app" hidden>
+  <header>
+    <svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><use href="#mark"/></svg>
+    <b data-t="title"></b>
+    <span id="totals" class="dim num"></span>
+    <span id="who" class="dim"></span>
+    <span class="pick">
+      <button type="button" class="mode"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+      <span class="lang"></span>
+    </span>
+    <button id="logout" class="quiet" data-t="logout"></button>
+  </header>
+  <div id="limit" role="status" hidden></div>
+
+  <!-- Gmail tabs (drawn by drawTabs) and the period -->
+  <div id="filter">
+    <div id="tabs" role="group" data-a="tabs"></div>
+    <div id="when">
+      <span class="dim small" data-t="archived"></span>
+      <select id="period" data-a="period">
+        <option value="30" data-t="p30"></option>
+        <option value="365" data-t="p365"></option>
+        <option value="1095" data-t="p1095"></option>
+        <option value="" data-t="pAll"></option>
+      </select>
+    </div>
+  </div>
+
+  <div id="panes">
+    <!-- Left: the senders (drawn by drawServices) and what to do with the ticked ones -->
+    <section class="pane" data-a="senders">
+      <div class="bar">
+        <input type="search" id="find" data-p="find">
+        <select id="sort" data-a="sort">
+          <option value="count" data-t="byCount"></option>
+          <option value="unread" data-t="byUnread"></option>
+          <option value="size" data-t="bySize"></option>
+          <option value="last" data-t="byLast"></option>
+        </select>
+        <label><input type="checkbox" id="onlyBulk"><span data-t="onlyBulk"></span></label>
+      </div>
+      <div class="list" id="services"></div>
+      <div class="bar">
+        <span id="pickedText"></span>
+        <button id="unsubServices" data-t="unsub"></button>
+        <button id="spamServices" data-t="toSpam"></button>
+        <button id="trashServices" class="main" data-t="toTrash"></button>
+      </div>
+      <div class="bar more">
+        <button id="readServices" class="quiet" data-t="markRead"></button>
+        <button id="archiveServices" class="quiet" data-t="toArchive"></button>
+        <button id="keepServices" class="quiet" data-t="keepLatest"></button>
+      </div>
+    </section>
+
+    <!-- Right: the emails of the open sender (drawn by drawMessages), or an opened email -->
+    <section class="pane" data-a="emails">
+      <!-- Before a sender is chosen: totals and how to use the app -->
+      <div class="empty" id="noService">
+        <div id="stats">
+          <div><b id="allCount" class="num"></b><span data-t="emails"></span></div>
+          <div><b id="allSize" class="num"></b><span data-t="space"></span></div>
+        </div>
+        <ol id="steps">
+          <li data-t="how1"></li>
+          <li data-t="how2"></li>
+          <li data-t="how3"></li>
+        </ol>
+        <p class="small" data-t="trashKept"></p>
+      </div>
+      <div class="bar" id="head" hidden>
+        <div class="grow">
+          <h2 id="title"></h2>
+          <span class="dim small" id="sub"></span>
+        </div>
+        <span class="dim small" id="noUnsub"></span>
+        <a id="siteUnsub" target="_blank" rel="noreferrer noopener" hidden></a>
+        <button id="unsub"></button>
+        <button id="spamOne" data-t="toSpam"></button>
+      </div>
+      <div class="bar" id="tools" hidden>
+        <label><input type="checkbox" id="all"><span data-t="all"></span></label>
+        <input type="search" id="findMsg" data-p="findMsg">
+      </div>
+      <div class="list" id="messages"></div>
+      <!-- An opened email: showMail puts it in a frame here -->
+      <div id="reader" hidden>
+        <div class="bar">
+          <button id="back" class="quiet" data-t="back"></button>
+          <span class="grow"></span>
+          <button id="pics" data-t="pictures" hidden></button>
+          <a id="inGmail" class="btn" target="_blank" rel="noreferrer noopener" data-t="inGmail"></a>
+          <button id="trashOne" class="main" data-t="toTrash"></button>
+        </div>
+        <div class="bar">
+          <div class="grow">
+            <h2 id="mailSubject"></h2>
+            <span class="dim small" id="mailInfo"></span>
+            <div class="small" id="mailFiles"></div>
+          </div>
+        </div>
+        <div class="empty" id="mailWait" role="status"></div>
+      </div>
+      <div class="bar" id="foot" hidden>
+        <span class="grow dim" id="msgText"></span>
+        <button id="readMessages" class="quiet" data-t="markRead"></button>
+        <button id="archiveMessages" class="quiet" data-t="toArchive"></button>
+        <button id="trashMessages" class="main" data-t="toTrash"></button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- A question before a change (see confirmAsk). keepRow is shown only for "Keep the newest". -->
+<dialog id="ask">
+  <h2 id="askTitle"></h2>
+  <p id="askText"></p>
+  <label id="keepRow" hidden><span data-t="keepHow"></span><input type="number" id="keepCount" min="1" value="5"></label>
+  <div>
+    <button id="no" data-t="cancel"></button>
+    <button id="yes" class="main"></button>
+  </div>
+</dialog>
+
+<!-- What unsubscribing did, with links for the senders that need it done by hand -->
+<dialog id="report">
+  <h2 data-t="report"></h2>
+  <p id="reportText"></p>
+  <ul id="reportList"></ul>
+  <div><button id="reportClose" class="main" data-t="ok"></button></div>
+</dialog>
+
+<!-- The note at the bottom after an action -->
+<div id="toast" role="status" hidden></div>
+
+</body>
+</html>

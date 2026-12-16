@@ -1,0 +1,1046 @@
+/* How the page looks. Colors are set once below, for the light and the dark theme. */
+
+/* Colors: light-dark(light theme, dark theme). The theme follows the system unless the user picks one. */
+:root[data-theme=light] {
+  color-scheme: light;
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e8efeb, #0e1412);
+  --card: light-dark(#fff, #18201d);
+  --sunk: light-dark(#f2f6f4, #212b27);
+  --ink: light-dark(#14231d, #e5ede9);
+  --dim: light-dark(#56655e, #9aaaa3);
+  --line: light-dark(#dce5e0, #2c3833);
+  --accent: light-dark(#0a7352, #62d0a8);
+  --deep: light-dark(#085c42, #7fe0bc);
+  --on: light-dark(#fff, #08211a);
+  --pick: light-dark(#e3f3eb, #1d352c);
+  --bad: light-dark(#b3321f, #ff9a86);
+  --warn: light-dark(#fff1cf, #3a3017);
+  --edge: light-dark(#14231d14, #ffffff12);
+  --lift: 0 1px 2px light-dark(#14231d14, #0006), 0 10px 30px -12px light-dark(#14231d26, #0009);
+  --r: 16px;
+}
+
+/* Basics */
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+/* Buttons. .main is the green one, .quiet has no frame, .btn is a link that looks like a button. */
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+button, .btn {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 8px 15px;
+  cursor: pointer;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background .12s, border-color .12s;
+}
+
+button:where(:not(:disabled)):hover, .btn:hover {
+  border-color: var(--accent);
+  background: var(--pick);
+}
+
+.btn {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.btn::after {
+  content: " \2197";
+  font-weight: 400;
+  color: var(--dim);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+.main {
+  background: var(--accent);
+  color: var(--on);
+  border-color: var(--accent);
+}
+
+.main:not(:disabled):hover {
+  background: var(--deep);
+  border-color: var(--deep);
+}
+
+button:disabled {
+  opacity: .45;
+  cursor: default;
+  transform: none;
+}
+
+.quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--dim);
+}
+
+/* Text fields and drop-down lists */
+input[type=text], input[type=email], input[type=password], input[type=search], input[type=file], input[type=number], select {
+  background-color: var(--sunk);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 9px 12px;
+  width: 100%;
+  transition: border-color .12s;
+}
+
+input:hover, select:hover {
+  border-color: var(--line);
+}
+
+input::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+
+input[type=search] {
+  padding-left: 36px;
+  background-repeat: no-repeat;
+  background-position: 12px 50%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237a8a82' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 3.5 3.5'/%3E%3C/svg%3E");
+}
+
+select {
+  appearance: none;
+  padding-right: 32px;
+  cursor: pointer;
+  background-repeat: no-repeat;
+  background-position: right 11px top 50%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237a8a82' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+}
+
+option {
+  background: var(--card);
+  color: var(--ink);
+}
+
+/* Checkboxes */
+input[type=checkbox] {
+  appearance: none;
+  position: relative;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+  border: 1.5px solid light-dark(#9fb0a8, #5d6d66);
+  border-radius: 6px;
+  background: var(--card);
+  display: grid;
+  place-items: center;
+}
+
+input[type=checkbox]::before {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+
+input[type=checkbox]::after {
+  content: "";
+  width: 10px;
+  height: 5px;
+  margin-top: -3px;
+  border: solid var(--on);
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+  opacity: 0;
+}
+
+input[type=checkbox]:hover {
+  border-color: var(--accent);
+}
+
+input[type=checkbox]:checked, input[type=checkbox]:indeterminate {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type=checkbox]:checked::after {
+  opacity: 1;
+}
+
+input[type=checkbox]:indeterminate::after {
+  opacity: 1;
+  height: 0;
+  margin: 0;
+  border-width: 0 0 2px;
+  transform: none;
+}
+
+input[type=checkbox]:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+/* Links, text sizes and headings */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--accent);
+}
+
+.dim {
+  color: var(--dim);
+}
+
+.err {
+  color: var(--bad);
+}
+
+.err:empty {
+  display: none;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+h1 {
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -.02em;
+  margin: 0 0 10px;
+}
+
+h2 {
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -.01em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The sign-in and reading screens: a card in the middle of the page */
+.logo {
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+#login, #scan {
+  width: min(460px, 100% - 32px);
+  margin: 9vh auto 40px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  box-shadow: var(--lift);
+  padding: 34px;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 20px;
+}
+
+.top .logo {
+  width: 56px;
+  height: 56px;
+}
+
+.pick {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.mode {
+  display: grid;
+  place-items: center;
+  padding: 7px;
+  border-color: transparent;
+  background: none;
+  color: var(--dim);
+}
+
+.mode svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mode:hover {
+  border-color: transparent;
+  background: light-dark(#14231d12, #ffffff14);
+  color: var(--ink);
+}
+
+.lang {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 10px;
+  background: light-dark(#14231d12, #ffffff14);
+}
+
+.lang button {
+  border: 0;
+  background: none;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.lang button:hover {
+  color: var(--ink);
+}
+
+.lang button[aria-pressed=true] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px #0003;
+}
+
+#login p {
+  margin: 0 0 14px;
+}
+
+label.f {
+  display: block;
+  margin-top: 16px;
+  font-weight: 600;
+}
+
+label.f>* {
+  margin-top: 6px;
+  font-weight: 400;
+}
+
+#google, .wide {
+  width: 100%;
+  margin-top: 18px;
+  padding: 12px;
+}
+
+#google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  font-size: 16px;
+  margin-bottom: 14px;
+}
+
+#google svg {
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  background: #fff;
+  border-radius: 50%;
+}
+
+details {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+
+details:last-of-type {
+  padding-bottom: 0;
+}
+
+details[open] {
+  padding-bottom: 20px;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  border-radius: 6px;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border: solid var(--dim);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  transition: transform .15s;
+}
+
+details[open]>summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+summary:hover {
+  color: var(--accent);
+}
+
+li {
+  margin: 7px 0;
+}
+
+ol {
+  padding-left: 22px;
+  margin: 14px 0;
+}
+
+#login details p {
+  margin: 14px 0 0;
+}
+
+/* The progress bar while emails are read */
+progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 12px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--sunk);
+  margin: 22px 0 14px;
+}
+
+progress::-webkit-progress-bar {
+  background: var(--sunk);
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 6px;
+  transition: width .3s;
+}
+
+progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 6px;
+}
+
+progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) 0/40% 100% no-repeat;
+  animation: run 1.3s ease-in-out infinite;
+}
+
+@keyframes run {
+  from {
+    background-position: -70% 0;
+  }
+  to {
+    background-position: 170% 0;
+  }
+}
+
+#scan p {
+  margin: 0;
+}
+
+/* The main screen: the header on top, then the two panes */
+#app {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100vh;
+  padding: 14px 18px 18px;
+}
+
+header {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+}
+
+header b {
+  font-size: 19px;
+  letter-spacing: -.01em;
+}
+
+#who {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The note about a new version, at the very top */
+#update {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 18px 0;
+  padding: 8px 10px 8px 18px;
+  min-height: 56px;
+  background: var(--pick);
+  border-radius: 12px;
+}
+
+#update span {
+  flex: 1;
+}
+
+#update:not([hidden])~#app {
+  height: calc(100vh - 70px);
+}
+
+#update:not([hidden])~#login {
+  margin-top: 5vh;
+}
+
+#limit {
+  padding: 12px 18px;
+  background: var(--warn);
+  border-radius: 12px;
+}
+
+/* Gmail tabs and the period */
+#filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+#filter select {
+  width: auto;
+  background-color: var(--card);
+}
+
+#when {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px 12px;
+  margin-left: auto;
+}
+
+#tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  border-color: transparent;
+  background: none;
+  border-radius: 99px;
+  padding: 6px 14px;
+  color: var(--dim);
+}
+
+.chip span {
+  font-weight: 400;
+  margin-left: 4px;
+}
+
+.chip:hover {
+  background: var(--card);
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.chip[aria-pressed=true] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* The two panes: senders on the left, emails on the right. .bar is a row of controls. */
+#panes {
+  display: grid;
+  grid-template-columns: minmax(350px, 2fr) 3fr;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  box-shadow: var(--lift);
+  overflow: hidden;
+}
+
+.bar {
+  padding: 14px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.list+.bar {
+  border-top: 1px solid var(--line);
+}
+
+#tools, .more {
+  padding-top: 0;
+}
+
+.more {
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+#tools+.list, .bar+.list {
+  border-top: 1px solid var(--line);
+}
+
+.bar select {
+  width: auto;
+  flex: 1;
+}
+
+.bar label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  cursor: pointer;
+  padding: 4px;
+}
+
+#find {
+  flex: 1 0 100%;
+}
+
+#findMsg {
+  flex: 1;
+  min-width: 130px;
+}
+
+.hit {
+  color: var(--accent);
+}
+
+.list {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: light-dark(#b9c8c1, #43524b) transparent;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A row of a list: a sender or an email */
+.row {
+  position: relative;
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 11px;
+}
+
+.row:hover {
+  background: var(--sunk);
+}
+
+.row.on {
+  background: var(--pick);
+}
+
+.svc, .subj {
+  border: 0;
+  background: none !important;
+  padding: 0;
+  text-align: left;
+  font-weight: 400;
+  flex: 1;
+  min-width: 0;
+  transform: none !important;
+}
+
+.subj {
+  width: 100%;
+}
+
+.svc::after, .subj::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+}
+
+.svc:focus-visible, .subj:focus-visible {
+  outline: 0;
+}
+
+.svc:focus-visible::after, .subj:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ava {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 600;
+  background: light-dark(oklch(.92 .055 var(--h)), oklch(.36 .06 var(--h)));
+  color: light-dark(oklch(.42 .11 var(--h)), oklch(.88 .07 var(--h)));
+}
+
+.share {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  margin-top: 4px;
+  min-width: 4px;
+  background: light-dark(#8fc9b1, #3c7d66);
+}
+
+.cut {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.small {
+  font-size: 13px;
+}
+
+.right {
+  text-align: right;
+  flex: none;
+}
+
+.big {
+  font-size: 18px;
+  font-weight: 600;
+  display: block;
+}
+
+.tag {
+  font-size: 12px;
+  border-radius: 99px;
+  padding: 1px 8px;
+  background: var(--sunk);
+  color: var(--dim);
+  margin-left: 7px;
+  font-weight: 400;
+}
+
+.row:hover .tag, .row.on .tag {
+  background: var(--card);
+}
+
+.tag.ok {
+  background: var(--pick);
+  color: var(--accent);
+}
+
+.new {
+  font-weight: 600;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 -4px;
+  border-radius: 50%;
+}
+
+.dot.on {
+  background: var(--accent);
+}
+
+#tools label {
+  margin-left: -4px;
+}
+
+/* The right pane before a sender is chosen: totals and the three steps */
+.empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--dim);
+}
+
+#noService {
+  margin: auto;
+  width: min(470px, 100%);
+  padding: 32px 24px;
+}
+
+#noService p {
+  margin: 0;
+}
+
+#stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+#stats div {
+  background: var(--sunk);
+  border-radius: 14px;
+  padding: 14px 10px;
+}
+
+#stats b {
+  display: block;
+  font-size: 24px;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+#steps {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  margin: 26px 0 20px;
+  text-align: left;
+  color: var(--ink);
+}
+
+#steps li {
+  counter-increment: step;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 14px 0;
+}
+
+#steps li::before {
+  content: counter(step);
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--pick);
+  color: var(--accent);
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+
+.end {
+  height: 1px;
+}
+
+/* An opened email */
+#reader {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+#reader .bar+.bar {
+  padding-top: 0;
+}
+
+#mail {
+  flex: 1;
+  border: 0;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  min-height: 50vh;
+  background: #fff;
+}
+
+#pickedText {
+  flex: 1 1 115px;
+  line-height: 1.3;
+  white-space: pre-line;
+}
+
+#head .grow {
+  flex: 1 1 220px;
+}
+
+#siteUnsub {
+  overflow-wrap: anywhere;
+}
+
+/* Questions ("Move to Trash?") and the unsubscribe report */
+dialog {
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 24px 70px -12px #0007;
+  background: var(--card);
+  color: var(--ink);
+  width: min(440px, 100% - 32px);
+  padding: 28px;
+}
+
+dialog p {
+  margin: 12px 0 0;
+}
+
+dialog::backdrop {
+  background: light-dark(#14231d66, #000a);
+}
+
+dialog div {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 26px;
+}
+
+#keepRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+#keepCount {
+  width: 6em;
+}
+
+#reportList {
+  max-height: 45vh;
+  overflow: auto;
+  padding-left: 20px;
+  margin: 12px 0 0;
+}
+
+#reportList li {
+  margin: 7px 0;
+  overflow-wrap: anywhere;
+}
+
+/* The note at the bottom after an action, with Undo */
+#toast {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--bg);
+  padding: 12px 20px;
+  border-radius: 12px;
+  max-width: 90vw;
+  box-shadow: var(--lift);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+#toast button {
+  padding: 4px 12px;
+}
+
+/* Smooth appearance, unless the system asks for less motion */
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open], #toast {
+    animation: rise .18s ease-out;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 10px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    transition: none !important;
+  }
+  progress::-webkit-progress-bar {
+    animation-duration: 6s !important;
+  }
+}
+
+/* Narrow windows and phones: the panes go one under the other */
+@media (max-width: 800px) {
+  #app, #update:not([hidden])~#app {
+    height: auto;
+    min-height: 100vh;
+    padding: 12px;
+  }
+  #panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 74vh auto;
+  }
+  #panes>.pane+.pane {
+    min-height: 60vh;
+  }
+  #totals {
+    display: none;
+  }
+  #tabs {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow: auto;
+    scrollbar-width: none;
+  }
+  .chip {
+    flex: none;
+  }
+  #who {
+    display: none;
+  }
+  header .pick {
+    margin-left: auto;
+  }
+  #login, #scan {
+    margin-top: 16px;
+    padding: 24px;
+  }
+}
+
+@media (max-width: 500px) {
+  .sep {
+    display: block;
+    font-size: 0;
+  }
+  #pickedText {
+    flex-basis: 100%;
+  }
+}

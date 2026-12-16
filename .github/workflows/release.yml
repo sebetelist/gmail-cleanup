@@ -55,11 +55,13 @@ jobs:
       - run: >
           pip install --no-deps pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.11 altgraph==0.17.5
           packaging==26.4 pefile==2024.8.26 pywin32-ctypes==0.2.3 setuptools==84.2.1
-      - run: pyinstaller --onefile --windowed --icon docs/icon.ico --name GmailCleanup --add-data "cleanup/page.html:cleanup" gmail_cleaner.pyw
-      - name: The packed app starts and refuses requests without its token
+      - run: pyinstaller --onefile --windowed --icon docs/icon.ico --name GmailCleanup --add-data "cleanup/page:cleanup/page" gmail_cleaner.pyw
+      - name: The packed app starts, refuses requests without its token and has the page
         run: |
           ./dist/GmailCleanup.exe --no-browser --port 8123 &
           test "$(curl -s --retry 40 --retry-delay 1 --retry-connrefused -o /dev/null -w '%{http_code}' http://127.0.0.1:8123/)" = 403
+          curl -sf http://127.0.0.1:8123/script.js | grep -q "function refresh"
+          curl -sf http://127.0.0.1:8123/style.css | grep -q "#toast"
           taskkill //F //IM GmailCleanup.exe
       - uses: actions/upload-artifact@v7
         with:

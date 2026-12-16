@@ -361,7 +361,14 @@ class LocalPage(unittest.TestCase):
         page = self.ask("/?t=k3y")
         self.assertEqual(page.status, 200)
         self.assertIn("default-src 'none'", page.headers["Content-Security-Policy"])
-        self.assertNotIn("k3y", page.read().decode())
+        html = page.read().decode()
+        self.assertNotIn("k3y", html)
+        self.assertNotIn("__", html)  # every blank is filled in
+        texts = json.loads(re.search(r'<script id="texts" type="application/json">(.*?)</script>', html)[1])
+        self.assertEqual(set(texts), {"en", "ru"})
+        for path, kind in (("/style.css", "text/css"), ("/script.js", "text/javascript")):
+            answer = self.ask(path)
+            self.assertEqual((answer.status, answer.headers["Content-Type"].split(";")[0]), (200, kind))
 
 
 class Quitting(unittest.TestCase):
